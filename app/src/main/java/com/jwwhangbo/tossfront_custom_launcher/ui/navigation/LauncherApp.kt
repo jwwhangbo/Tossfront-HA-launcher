@@ -5,16 +5,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavDestination
@@ -28,6 +28,18 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.jwwhangbo.tossfront_custom_launcher.R
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
+import com.jwwhangbo.tossfront_custom_launcher.ui.model.FakeLauncherStateHolder
+import com.jwwhangbo.tossfront_custom_launcher.ui.model.rememberFakeLauncherStateHolder
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.automation.AutomationScreen
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.discovery.DiscoverySettingsScreen
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.home.HomeScreen
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.home.HomeUiState
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.light.LightDetailScreen
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.light.LightEditScreen
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.pin.PinEntitiesScreen
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.HaLoginBottomSheet
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.SettingsScreen
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.SettingsUiState
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 
 private const val TAB_FADE_MS = 150
@@ -41,17 +53,25 @@ private const val PAGE_SLIDE_MS = 200
 @Composable
 fun LauncherApp(
     modifier: Modifier = Modifier,
-    topBarState: LauncherTopBarState = LauncherTopBarState(
-        timeText = stringResource(R.string.top_bar_sample_time),
-        dateText = stringResource(R.string.top_bar_sample_date),
-        haStatus = TopBarHaStatus.Connected,
-        indoorTemperatureText = stringResource(R.string.top_bar_sample_temperature),
-    ),
+    stateHolder: FakeLauncherStateHolder = rememberFakeLauncherStateHolder(),
     navController: NavHostController = rememberNavController(),
+    onOpenSystemSettings: () -> Unit = {},
     applySystemBarPadding: Boolean = true,
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentTab = backStackEntry?.destination.toMainTabOrNull()
+    var showHaLoginSheet by rememberSaveable { mutableStateOf(false) }
+
+    val topBarState = LauncherTopBarState(
+        timeText = stringResource(R.string.top_bar_sample_time),
+        dateText = stringResource(R.string.top_bar_sample_date),
+        haStatus = if (stateHolder.serverSummary.isConnected) {
+            TopBarHaStatus.Connected
+        } else {
+            TopBarHaStatus.Disconnected
+        },
+        indoorTemperatureText = stringResource(R.string.top_bar_sample_temperature),
+    )
 
     Column(
         modifier = modifier
@@ -77,20 +97,49 @@ fun LauncherApp(
                 popExitTransition = { fadeOut(animationSpec = tween(TAB_FADE_MS)) },
             ) {
                 composable<AppRoute.Home> {
-                    PlaceholderRouteScreen(
-                        title = stringResource(R.string.tab_home),
+                    HomeScreen(
+                        state = HomeUiState(
+                            isHaConnected = stateHolder.serverSummary.isConnected,
+                            pinnedEntities = stateHolder.pinnedLights,
+                        ),
+                        onEntityClick = { entityId ->
+                            navController.navigate(AppRoute.LightDetail(entityId))
+                        },
+                        onToggleEntityPower = { entityId ->
+                            stateHolder.toggleEntityPower(entityId)
+                        },
+                        onOpenPinEntities = {
+                            navController.navigate(AppRoute.PinEntities)
+                        },
+                        onConnectFromSettings = {
+                            navController.navigateToTab(MainTab.Settings)
+                            showHaLoginSheet = true
+                        },
                     )
                 }
 
                 composable<AppRoute.Automation> {
-                    PlaceholderRouteScreen(
-                        title = stringResource(R.string.tab_automation),
-                    )
+                    AutomationScreen()
                 }
 
                 composable<AppRoute.Settings> {
-                    PlaceholderRouteScreen(
-                        title = stringResource(R.string.tab_settings),
+                    SettingsScreen(
+                        state = SettingsUiState(
+                            server = stateHolder.serverSummary,
+                            pinnedCount = stateHolder.pinnedLights.size,
+                            discoveredCount = stateHolder.discoveredEntities.size,
+                            discoveryRuleCount = stateHolder.discoveryRules.ruleCount,
+                            themePreference = stateHolder.themePreference,
+                        ),
+                        onOpenHaLogin = { showHaLoginSheet = true },
+                        onOpenPinEntities = {
+                            navController.navigate(AppRoute.PinEntities)
+                        },
+                        onOpenDiscoverySettings = {
+                            navController.navigate(AppRoute.DiscoverySettings)
+                        },
+                        onCycleTheme = { stateHolder.cycleThemePreference() },
+                        onOpenSystemSettings = onOpenSystemSettings,
                     )
                 }
 
@@ -115,9 +164,19 @@ fun LauncherApp(
                     },
                 ) { backStack ->
                     val route = backStack.toRoute<AppRoute.LightDetail>()
-                    PlaceholderRouteScreen(
-                        title = "${stringResource(R.string.route_title_light_detail)} (${route.entityId})",
-                    )
+                    val light = stateHolder.findEntity(route.entityId)
+                    if (light != null) {
+                        LightDetailScreen(
+                            light = light,
+                            onBackClick = { navController.popBackStack() },
+                            onEditClick = { navController.navigate(AppRoute.LightEdit(light.entityId)) },
+                            onTogglePower = { stateHolder.toggleEntityPower(light.entityId) },
+                            onBrightnessChange = { stateHolder.updateLightBrightness(light.entityId, it) },
+                            onKelvinChange = { stateHolder.updateLightKelvin(light.entityId, it) },
+                            onMoodColorSelect = { stateHolder.updateLightMoodColor(light.entityId, it) },
+                            applySystemBarPadding = applySystemBarPadding,
+                        )
+                    }
                 }
 
                 composable<AppRoute.LightEdit>(
@@ -135,9 +194,18 @@ fun LauncherApp(
                     },
                 ) { backStack ->
                     val route = backStack.toRoute<AppRoute.LightEdit>()
-                    PlaceholderRouteScreen(
-                        title = "${stringResource(R.string.route_title_light_edit)} (${route.entityId})",
-                    )
+                    val light = stateHolder.findEntity(route.entityId)
+                    if (light != null) {
+                        LightEditScreen(
+                            light = light,
+                            onBackClick = { navController.popBackStack() },
+                            onSaveClick = { name, area ->
+                                stateHolder.updateEntityMetadata(light.entityId, name, area)
+                                navController.popBackStack()
+                            },
+                            applySystemBarPadding = applySystemBarPadding,
+                        )
+                    }
                 }
 
                 composable<AppRoute.PinEntities>(
@@ -154,8 +222,15 @@ fun LauncherApp(
                         ) + fadeOut(animationSpec = tween(PAGE_SLIDE_MS))
                     },
                 ) {
-                    PlaceholderRouteScreen(
-                        title = stringResource(R.string.route_title_pin_entities),
+                    PinEntitiesScreen(
+                        discoveredEntities = stateHolder.discoveredEntities,
+                        onBackClick = { navController.popBackStack() },
+                        onApplyPinned = { pinnedIds ->
+                            stateHolder.applyPinnedEntityIds(pinnedIds)
+                            navController.popBackStack()
+                            navController.navigateToTab(MainTab.Home)
+                        },
+                        applySystemBarPadding = applySystemBarPadding,
                     )
                 }
 
@@ -173,8 +248,15 @@ fun LauncherApp(
                         ) + fadeOut(animationSpec = tween(PAGE_SLIDE_MS))
                     },
                 ) {
-                    PlaceholderRouteScreen(
-                        title = stringResource(R.string.route_title_discovery_settings),
+                    DiscoverySettingsScreen(
+                        initialRules = stateHolder.discoveryRules,
+                        allEntities = stateHolder.entities,
+                        onBackClick = { navController.popBackStack() },
+                        onSaveRules = { whitelist, blacklist ->
+                            stateHolder.saveDiscoveryRules(whitelist, blacklist)
+                            navController.popBackStack()
+                        },
+                        applySystemBarPadding = applySystemBarPadding,
                     )
                 }
             }
@@ -187,6 +269,18 @@ fun LauncherApp(
                 applySystemNavBarPadding = applySystemBarPadding,
             )
         }
+    }
+
+    if (showHaLoginSheet) {
+        HaLoginBottomSheet(
+            initialServerUrl = stateHolder.serverSummary.serverUrl,
+            onDismiss = { showHaLoginSheet = false },
+            onCompleteLogin = { serverUrl ->
+                stateHolder.completeMockLogin(serverUrl)
+                showHaLoginSheet = false
+                navController.navigateToTab(MainTab.Home)
+            },
+        )
     }
 }
 
@@ -211,44 +305,13 @@ fun NavHostController.navigateToTab(tab: MainTab) {
     }
 }
 
-@Composable
-private fun PlaceholderRouteScreen(
-    title: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(TdsTheme.colors.canvas)
-            .padding(TdsTheme.spacing.s4),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(R.string.placeholder_route_title, title),
-            style = TdsTheme.typography.t3,
-            color = TdsTheme.colors.inkPrimary,
-        )
-        Text(
-            text = stringResource(R.string.placeholder_route_subtitle),
-            style = TdsTheme.typography.t7,
-            color = TdsTheme.colors.inkMuted,
-            modifier = Modifier.padding(top = TdsTheme.spacing.s2),
-        )
-    }
-}
-
 @TossFrontScreenPreview
 @Composable
-private fun LauncherAppShellConnectedPreview() {
+private fun LauncherAppConnectedPreview() {
     TdsTheme {
+        val stateHolder = remember { FakeLauncherStateHolder(initialConnected = true) }
         LauncherApp(
-            topBarState = LauncherTopBarState(
-                timeText = "12:15",
-                dateText = "12월 17일 (목)",
-                haStatus = TopBarHaStatus.Connected,
-                indoorTemperatureText = "22.4°C",
-            ),
+            stateHolder = stateHolder,
             applySystemBarPadding = false,
         )
     }
@@ -256,15 +319,11 @@ private fun LauncherAppShellConnectedPreview() {
 
 @TossFrontScreenPreview
 @Composable
-private fun LauncherAppShellDisconnectedPreview() {
+private fun LauncherAppDisconnectedPreview() {
     TdsTheme {
+        val stateHolder = remember { FakeLauncherStateHolder(initialConnected = false) }
         LauncherApp(
-            topBarState = LauncherTopBarState(
-                timeText = "12:15",
-                dateText = "12월 17일 (목)",
-                haStatus = TopBarHaStatus.Disconnected,
-                indoorTemperatureText = null,
-            ),
+            stateHolder = stateHolder,
             applySystemBarPadding = false,
         )
     }
