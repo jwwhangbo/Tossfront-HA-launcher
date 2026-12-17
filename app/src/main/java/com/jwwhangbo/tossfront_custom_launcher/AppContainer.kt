@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import com.jwwhangbo.tossfront_custom_launcher.core.log.AndroidAppLogger
 import com.jwwhangbo.tossfront_custom_launcher.core.log.AppLogger
+import com.jwwhangbo.tossfront_custom_launcher.ha.store.HaLocalStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,4 +25,10 @@ class AppContainer(context: Context) {
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    val haLocalStore: HaLocalStore = HaLocalStore.create(
+        context = appContext,
+        scope = appScope,
+        logger = appLogger,
+    )
 }
