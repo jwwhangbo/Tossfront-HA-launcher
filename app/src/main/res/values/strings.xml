@@ -6,6 +6,14 @@
     <string name="tab_automation">자동화</string>
     <string name="tab_settings">설정</string>
 
+    <!-- Top Status Bar -->
+    <string name="ha_status_connected">HA 연결됨</string>
+    <string name="ha_status_disconnected">연결 안 됨</string>
+    <string name="ha_status_connecting">연결 중…</string>
+    <string name="top_bar_sample_time">12:15</string>
+    <string name="top_bar_sample_date">12월 17일 (목)</string>
+    <string name="top_bar_sample_temperature">22.4°C</string>
+
     <!-- Common Actions & Accessibility -->
     <string name="action_back">뒤로 가기</string>
     <string name="action_close">닫기</string>

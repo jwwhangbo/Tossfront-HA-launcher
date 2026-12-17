@@ -2,6 +2,7 @@ package com.jwwhangbo.tossfront_custom_launcher.ui.navigation
 
 import androidx.annotation.StringRes
 import com.jwwhangbo.tossfront_custom_launcher.R
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsIconAsset
 import kotlinx.serialization.Serializable
 
 /**
@@ -36,8 +37,9 @@ sealed interface AppRoute {
 enum class MainTab(
     val route: AppRoute,
     @param:StringRes val labelRes: Int,
+    val icon: TdsIconAsset,
 ) {
-    Home(route = AppRoute.Home, labelRes = R.string.tab_home),
-    Automation(route = AppRoute.Automation, labelRes = R.string.tab_automation),
-    Settings(route = AppRoute.Settings, labelRes = R.string.tab_settings),
+    Home(route = AppRoute.Home, labelRes = R.string.tab_home, icon = TdsIconAsset.Home),
+    Automation(route = AppRoute.Automation, labelRes = R.string.tab_automation, icon = TdsIconAsset.Bolt),
+    Settings(route = AppRoute.Settings, labelRes = R.string.tab_settings, icon = TdsIconAsset.Settings),
 }
