@@ -29,6 +29,9 @@ sealed interface AppRoute {
 
     @Serializable
     data object DiscoverySettings : AppRoute
+
+    @Serializable
+    data object SavedServers : AppRoute
 }
 
 /**

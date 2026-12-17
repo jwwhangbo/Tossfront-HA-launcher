@@ -1,5 +1,9 @@
 package com.jwwhangbo.tossfront_custom_launcher.ui.navigation
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,8 +28,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -48,12 +56,18 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.screens.light.LightDetailScree
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.light.LightEditScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.pin.PinEntitiesScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.HaLoginBottomSheet
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.SavedServersScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.SettingsScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.SettingsUiState
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private const val TAB_FADE_MS = 150
 private const val PAGE_SLIDE_MS = 200
+private val TOP_BAR_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREAN)
+private val TOP_BAR_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN)
 
 /**
  * Root navigation container for the launcher.
@@ -88,9 +102,11 @@ fun LauncherApp(
         ConnectionState.Disconnected -> TopBarHaStatus.Disconnected
     }
 
+    val (timeText, dateText) = rememberSystemClockTexts()
+
     val topBarState = LauncherTopBarState(
-        timeText = stringResource(R.string.top_bar_sample_time),
-        dateText = stringResource(R.string.top_bar_sample_date),
+        timeText = timeText,
+        dateText = dateText,
         haStatus = topBarHaStatus,
         indoorTemperatureText = stringResource(R.string.top_bar_sample_temperature),
     )
@@ -156,7 +172,7 @@ fun LauncherApp(
                                 server = stateHolder.serverSummary,
                                 connectionState = stateHolder.connectionState,
                                 activeServer = stateHolder.activeServer,
-                                savedServerProfiles = stateHolder.savedServerProfiles,
+                                savedServerCount = stateHolder.savedServerProfiles.size,
                                 pinnedCount = stateHolder.pinnedEntityIds.size,
                                 discoveredCount = stateHolder.discoveredEntities.size,
                                 discoveryRuleCount = stateHolder.discoveryRules.ruleCount,
@@ -166,8 +182,9 @@ fun LauncherApp(
                             onStopDiscovery = { stateHolder.stopDiscovery() },
                             onOpenHaLogin = { showHaLoginSheet = true },
                             onSignOut = { stateHolder.signOut() },
-                            onPurgeServerProfile = { serverId -> stateHolder.purgeServerProfile(serverId) },
-                            onClearAllData = { stateHolder.clearAllData() },
+                            onOpenSavedServers = {
+                                navController.navigate(AppRoute.SavedServers)
+                            },
                             onOpenPinEntities = {
                                 navController.navigate(AppRoute.PinEntities)
                             },
@@ -333,6 +350,31 @@ fun LauncherApp(
                             applySystemBarPadding = applySystemBarPadding,
                         )
                     }
+
+                    composable<AppRoute.SavedServers>(
+                        enterTransition = {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                animationSpec = tween(PAGE_SLIDE_MS),
+                            ) + fadeIn(animationSpec = tween(PAGE_SLIDE_MS))
+                        },
+                        popExitTransition = {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                animationSpec = tween(PAGE_SLIDE_MS),
+                            ) + fadeOut(animationSpec = tween(PAGE_SLIDE_MS))
+                        },
+                    ) {
+                        SavedServersScreen(
+                            profiles = stateHolder.savedServerProfiles,
+                            hasActiveServer = stateHolder.activeServer != null ||
+                                stateHolder.connectionState is ConnectionState.Connected,
+                            onBackClick = { navController.popBackStack() },
+                            onPurgeServerProfile = { serverId -> stateHolder.purgeServerProfile(serverId) },
+                            onClearAllData = { stateHolder.clearAllData() },
+                            applySystemBarPadding = applySystemBarPadding,
+                        )
+                    }
                 }
             }
 
@@ -374,6 +416,43 @@ fun LauncherApp(
                 navController.navigateToTab(MainTab.Home)
             },
         )
+    }
+}
+
+@Composable
+private fun rememberSystemClockTexts(): Pair<String, String> {
+    if (LocalInspectionMode.current) {
+        return stringResource(R.string.top_bar_sample_time) to stringResource(R.string.top_bar_sample_date)
+    }
+
+    val context = LocalContext.current
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                now = ZonedDateTime.now()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        now = ZonedDateTime.now()
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    return remember(now) {
+        now.format(TOP_BAR_TIME_FORMATTER) to now.format(TOP_BAR_DATE_FORMATTER)
     }
 }
 

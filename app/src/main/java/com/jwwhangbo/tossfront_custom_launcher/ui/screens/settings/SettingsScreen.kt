@@ -14,22 +14,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,7 +31,6 @@ import androidx.compose.ui.unit.sp
 import com.jwwhangbo.tossfront_custom_launcher.R
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.ConnectionState
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.SavedServer
-import com.jwwhangbo.tossfront_custom_launcher.ha.model.SavedServerProfileSummary
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsBadgeTone
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButton
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButtonVariant
@@ -53,14 +45,13 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiThemePreference
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.WireframeSampleData
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tabular
-import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tdsPressable
 
 @Immutable
 data class SettingsUiState(
     val server: UiServerSummary,
     val connectionState: ConnectionState,
     val activeServer: SavedServer?,
-    val savedServerProfiles: List<SavedServerProfileSummary>,
+    val savedServerCount: Int,
     val pinnedCount: Int,
     val discoveredCount: Int,
     val discoveryRuleCount: Int,
@@ -68,7 +59,7 @@ data class SettingsUiState(
 )
 
 /**
- * Settings tab screen (Home Assistant connection & profiles, Transit config, Launcher & Display).
+ * Settings tab screen (Home Assistant connection & config, Transit config, Launcher & Display).
  */
 @Composable
 fun SettingsScreen(
@@ -77,17 +68,13 @@ fun SettingsScreen(
     onStopDiscovery: () -> Unit,
     onOpenHaLogin: () -> Unit,
     onSignOut: () -> Unit,
-    onPurgeServerProfile: (String) -> Unit,
-    onClearAllData: () -> Unit,
+    onOpenSavedServers: () -> Unit,
     onOpenPinEntities: () -> Unit,
     onOpenDiscoverySettings: () -> Unit,
     onCycleTheme: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var profilePendingDelete by remember { mutableStateOf<SavedServerProfileSummary?>(null) }
-    var showClearAllDialog by remember { mutableStateOf(false) }
-
     // Entry guard: auto-start mDNS discovery on Settings entry only when no active server / disconnected.
     LaunchedEffect(state.activeServer, state.connectionState) {
         if (state.activeServer == null && state.connectionState is ConnectionState.Disconnected) {
@@ -117,17 +104,10 @@ fun SettingsScreen(
             state = state,
             onOpenHaLogin = onOpenHaLogin,
             onSignOut = onSignOut,
+            onOpenSavedServers = onOpenSavedServers,
             onOpenPinEntities = onOpenPinEntities,
             onOpenDiscoverySettings = onOpenDiscoverySettings,
         )
-
-        if (state.savedServerProfiles.isNotEmpty() || state.activeServer != null) {
-            SavedServersCard(
-                profiles = state.savedServerProfiles,
-                onRequestDeleteProfile = { profilePendingDelete = it },
-                onRequestClearAll = { showClearAllDialog = true },
-            )
-        }
 
         TransitSettingsCard()
 
@@ -137,84 +117,6 @@ fun SettingsScreen(
             onOpenSystemSettings = onOpenSystemSettings,
         )
     }
-
-    val targetProfile = profilePendingDelete
-    if (targetProfile != null) {
-        AlertDialog(
-            onDismissRequest = { profilePendingDelete = null },
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_profile_delete_title),
-                    style = TdsTheme.typography.t5,
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.settings_profile_delete_message,
-                        targetProfile.lastKnownName,
-                    ),
-                    style = TdsTheme.typography.t7,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        profilePendingDelete = null
-                        onPurgeServerProfile(targetProfile.serverId)
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_delete),
-                        color = TdsTheme.colors.red,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { profilePendingDelete = null }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
-
-    if (showClearAllDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearAllDialog = false },
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_clear_all_title),
-                    style = TdsTheme.typography.t5,
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.settings_clear_all_message),
-                    style = TdsTheme.typography.t7,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearAllDialog = false
-                        onClearAllData()
-                    },
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_clear_all_confirm),
-                        color = TdsTheme.colors.red,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearAllDialog = false }) {
-                    Text(text = stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
 }
 
 @Composable
@@ -222,6 +124,7 @@ private fun HomeAssistantSettingsCard(
     state: SettingsUiState,
     onOpenHaLogin: () -> Unit,
     onSignOut: () -> Unit,
+    onOpenSavedServers: () -> Unit,
     onOpenPinEntities: () -> Unit,
     onOpenDiscoverySettings: () -> Unit,
 ) {
@@ -409,81 +312,27 @@ private fun HomeAssistantSettingsCard(
                 onClick = onOpenDiscoverySettings,
             )
         }
-    }
-}
 
-@Composable
-private fun SavedServersCard(
-    profiles: List<SavedServerProfileSummary>,
-    onRequestDeleteProfile: (SavedServerProfileSummary) -> Unit,
-    onRequestClearAll: () -> Unit,
-) {
-    TdsCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(20.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.settings_group_saved_servers),
-            style = TdsTheme.typography.t7.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-            color = TdsTheme.colors.inkMuted,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
-
-        profiles.forEachIndexed { index, profile ->
-            val subtitle = stringResource(
-                R.string.settings_profile_summary_format,
-                profile.lastKnownUrl,
-                profile.pinnedCount,
-                profile.savedEntityMetadataCount,
-            )
+        if (state.savedServerCount > 0 || hasActiveServer) {
+            if (!isConnected) {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             TdsListRow(
-                title = profile.lastKnownName.ifBlank { profile.lastKnownUrl },
-                subtitle = subtitle,
+                title = stringResource(R.string.settings_ha_saved_servers_row_title),
                 trailing = {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (profile.isActiveServer) {
-                            TdsStatusBadge(
-                                text = stringResource(R.string.settings_profile_active_badge),
-                                tone = TdsBadgeTone.Brand,
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.action_delete),
-                            style = TdsTheme.typography.t7.copy(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = TdsTheme.colors.red,
-                            modifier = Modifier
-                                .clip(TdsTheme.shapes.sm)
-                                .tdsPressable(
-                                    role = Role.Button,
-                                    onClick = { onRequestDeleteProfile(profile) },
-                                )
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
+                    Text(
+                        text = stringResource(
+                            R.string.settings_ha_saved_servers_count_format,
+                            state.savedServerCount,
+                        ),
+                        style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.SemiBold).tabular(),
+                        color = TdsTheme.colors.inkMuted,
+                    )
                 },
-                showTopDivider = index > 0,
+                showTopDivider = isConnected,
+                onClick = onOpenSavedServers,
             )
         }
-
-        TdsListRow(
-            title = stringResource(R.string.settings_clear_all_row_title),
-            subtitle = stringResource(R.string.settings_clear_all_row_subtitle),
-            trailing = {
-                Text(
-                    text = stringResource(R.string.settings_clear_all_action),
-                    style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.Bold),
-                    color = TdsTheme.colors.red,
-                )
-            },
-            showTopDivider = profiles.isNotEmpty(),
-            onClick = onRequestClearAll,
-        )
     }
 }
 
@@ -595,16 +444,7 @@ private fun SettingsScreenConnectedPreview() {
                 ),
                 connectionState = ConnectionState.Connected(sampleServer),
                 activeServer = sampleServer,
-                savedServerProfiles = listOf(
-                    SavedServerProfileSummary(
-                        serverId = "s1",
-                        lastKnownName = "우리 집",
-                        lastKnownUrl = WireframeSampleData.DefaultServerUrl,
-                        pinnedCount = 3,
-                        savedEntityMetadataCount = 6,
-                        isActiveServer = true,
-                    ),
-                ),
+                savedServerCount = 2,
                 pinnedCount = 3,
                 discoveredCount = 9,
                 discoveryRuleCount = 6,
@@ -614,8 +454,7 @@ private fun SettingsScreenConnectedPreview() {
             onStopDiscovery = {},
             onOpenHaLogin = {},
             onSignOut = {},
-            onPurgeServerProfile = {},
-            onClearAllData = {},
+            onOpenSavedServers = {},
             onOpenPinEntities = {},
             onOpenDiscoverySettings = {},
             onCycleTheme = {},
@@ -640,7 +479,7 @@ private fun SettingsScreenDisconnectedPreview() {
                 ),
                 connectionState = ConnectionState.Disconnected,
                 activeServer = null,
-                savedServerProfiles = emptyList(),
+                savedServerCount = 0,
                 pinnedCount = 0,
                 discoveredCount = 0,
                 discoveryRuleCount = 0,
@@ -650,8 +489,7 @@ private fun SettingsScreenDisconnectedPreview() {
             onStopDiscovery = {},
             onOpenHaLogin = {},
             onSignOut = {},
-            onPurgeServerProfile = {},
-            onClearAllData = {},
+            onOpenSavedServers = {},
             onOpenPinEntities = {},
             onOpenDiscoverySettings = {},
             onCycleTheme = {},
@@ -686,24 +524,7 @@ private fun SettingsScreenAuthFailedPreview() {
                     reason = "Refresh token revoked",
                 ),
                 activeServer = sampleServer,
-                savedServerProfiles = listOf(
-                    SavedServerProfileSummary(
-                        serverId = "s1",
-                        lastKnownName = "우리 집",
-                        lastKnownUrl = WireframeSampleData.DefaultServerUrl,
-                        pinnedCount = 3,
-                        savedEntityMetadataCount = 6,
-                        isActiveServer = true,
-                    ),
-                    SavedServerProfileSummary(
-                        serverId = "s2",
-                        lastKnownName = "작업실",
-                        lastKnownUrl = "http://192.168.0.50:8123",
-                        pinnedCount = 2,
-                        savedEntityMetadataCount = 2,
-                        isActiveServer = false,
-                    ),
-                ),
+                savedServerCount = 2,
                 pinnedCount = 3,
                 discoveredCount = 0,
                 discoveryRuleCount = 2,
@@ -713,8 +534,7 @@ private fun SettingsScreenAuthFailedPreview() {
             onStopDiscovery = {},
             onOpenHaLogin = {},
             onSignOut = {},
-            onPurgeServerProfile = {},
-            onClearAllData = {},
+            onOpenSavedServers = {},
             onOpenPinEntities = {},
             onOpenDiscoverySettings = {},
             onCycleTheme = {},
@@ -751,16 +571,7 @@ private fun SettingsScreenReconnectingPreview() {
                     reason = "Socket closed",
                 ),
                 activeServer = sampleServer,
-                savedServerProfiles = listOf(
-                    SavedServerProfileSummary(
-                        serverId = "s1",
-                        lastKnownName = "우리 집",
-                        lastKnownUrl = WireframeSampleData.DefaultServerUrl,
-                        pinnedCount = 3,
-                        savedEntityMetadataCount = 6,
-                        isActiveServer = true,
-                    ),
-                ),
+                savedServerCount = 1,
                 pinnedCount = 3,
                 discoveredCount = 9,
                 discoveryRuleCount = 4,
@@ -770,8 +581,7 @@ private fun SettingsScreenReconnectingPreview() {
             onStopDiscovery = {},
             onOpenHaLogin = {},
             onSignOut = {},
-            onPurgeServerProfile = {},
-            onClearAllData = {},
+            onOpenSavedServers = {},
             onOpenPinEntities = {},
             onOpenDiscoverySettings = {},
             onCycleTheme = {},
