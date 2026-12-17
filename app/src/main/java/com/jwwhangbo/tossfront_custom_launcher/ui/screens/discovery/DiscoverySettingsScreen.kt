@@ -16,9 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jwwhangbo.tossfront_custom_launcher.R
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaInvalidFilterPatternException
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsBadgeTone
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButton
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsCard
@@ -41,21 +44,37 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiEntity
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.WireframeSampleData
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.evaluateDiscoveryRules
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
+import kotlinx.coroutines.launch
 
 /**
- * Full-screen Discovery Settings page (whitelist / blacklist wildcard & regex pattern editor).
+ * Full-screen Discovery Settings page (priority whitelist / blacklist wildcard & regex pattern editor).
  */
 @Composable
 fun DiscoverySettingsScreen(
     initialRules: UiDiscoveryRules,
     allEntities: List<UiEntity>,
+    onLoadFilterLists: suspend () -> UiDiscoveryRules,
+    onRefreshEntities: () -> Unit,
     onBackClick: () -> Unit,
-    onSaveRules: (whitelistText: String, blacklistText: String) -> Unit,
+    onSaveRules: suspend (whitelistText: String, blacklistText: String) -> Result<Unit>,
+    onSaveSuccess: () -> Unit,
     modifier: Modifier = Modifier,
     applySystemBarPadding: Boolean = true,
 ) {
+    val coroutineScope = rememberCoroutineScope()
     var whitelistText by rememberSaveable { mutableStateOf(initialRules.whitelistText) }
     var blacklistText by rememberSaveable { mutableStateOf(initialRules.blacklistText) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val loaded = onLoadFilterLists()
+        whitelistText = loaded.whitelistText
+        blacklistText = loaded.blacklistText
+        if (allEntities.isEmpty()) {
+            onRefreshEntities()
+        }
+    }
 
     val evaluation = remember(allEntities, whitelistText, blacklistText) {
         evaluateDiscoveryRules(
@@ -64,6 +83,7 @@ fun DiscoverySettingsScreen(
             blacklistText = blacklistText,
         )
     }
+    val displayedError = saveError ?: evaluation.syntaxError
 
     Column(
         modifier = modifier
@@ -110,7 +130,10 @@ fun DiscoverySettingsScreen(
 
                 TdsTextField(
                     value = whitelistText,
-                    onValueChange = { whitelistText = it },
+                    onValueChange = {
+                        whitelistText = it
+                        saveError = null
+                    },
                     placeholder = stringResource(R.string.discovery_whitelist_placeholder),
                     singleLine = false,
                     minLines = 4,
@@ -150,7 +173,10 @@ fun DiscoverySettingsScreen(
 
                 TdsTextField(
                     value = blacklistText,
-                    onValueChange = { blacklistText = it },
+                    onValueChange = {
+                        blacklistText = it
+                        saveError = null
+                    },
                     placeholder = stringResource(R.string.discovery_blacklist_placeholder),
                     singleLine = false,
                     minLines = 3,
@@ -180,7 +206,7 @@ fun DiscoverySettingsScreen(
                         style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.Bold),
                         color = TdsTheme.colors.inkPrimary,
                     )
-                    if (evaluation.syntaxError == null) {
+                    if (displayedError == null) {
                         TdsStatusBadge(
                             text = stringResource(
                                 R.string.discovery_preview_match_format,
@@ -198,7 +224,7 @@ fun DiscoverySettingsScreen(
                     }
                 }
 
-                if (evaluation.syntaxError != null) {
+                if (displayedError != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -208,7 +234,7 @@ fun DiscoverySettingsScreen(
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.discovery_preview_error_format, evaluation.syntaxError),
+                            text = stringResource(R.string.discovery_preview_error_format, displayedError),
                             style = TdsTheme.typography.t7.copy(
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp,
@@ -239,8 +265,26 @@ fun DiscoverySettingsScreen(
 
         TdsButton(
             text = stringResource(R.string.action_save),
-            onClick = { onSaveRules(whitelistText, blacklistText) },
-            enabled = evaluation.syntaxError == null,
+            onClick = {
+                if (isSaving) return@TdsButton
+                isSaving = true
+                saveError = null
+                coroutineScope.launch {
+                    onSaveRules(whitelistText, blacklistText)
+                        .onSuccess {
+                            isSaving = false
+                            onSaveSuccess()
+                        }
+                        .onFailure { error ->
+                            isSaving = false
+                            saveError = when (error) {
+                                is HaInvalidFilterPatternException -> error.message ?: "잘못된 패턴이에요: ${error.pattern}"
+                                else -> error.message ?: "필터를 저장하지 못했어요."
+                            }
+                        }
+                }
+            },
+            enabled = !isSaving && evaluation.syntaxError == null,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = TdsTheme.spacing.screenHorizontal)
@@ -256,8 +300,11 @@ private fun DiscoverySettingsValidPreview() {
         DiscoverySettingsScreen(
             initialRules = WireframeSampleData.DefaultDiscoveryRules,
             allEntities = WireframeSampleData.Entities,
+            onLoadFilterLists = { WireframeSampleData.DefaultDiscoveryRules },
+            onRefreshEntities = {},
             onBackClick = {},
-            onSaveRules = { _, _ -> },
+            onSaveRules = { _, _ -> Result.success(Unit) },
+            onSaveSuccess = {},
             applySystemBarPadding = false,
         )
     }
@@ -273,8 +320,16 @@ private fun DiscoverySettingsRegexErrorPreview() {
                 blacklistText = "light.*_indicator",
             ),
             allEntities = WireframeSampleData.Entities,
+            onLoadFilterLists = {
+                UiDiscoveryRules(
+                    whitelistText = "/^light\\.(living|desk/",
+                    blacklistText = "light.*_indicator",
+                )
+            },
+            onRefreshEntities = {},
             onBackClick = {},
-            onSaveRules = { _, _ -> },
+            onSaveRules = { _, _ -> Result.success(Unit) },
+            onSaveSuccess = {},
             applySystemBarPadding = false,
         )
     }

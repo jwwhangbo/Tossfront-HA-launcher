@@ -18,6 +18,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,41 +36,50 @@ import androidx.compose.ui.unit.sp
 import com.jwwhangbo.tossfront_custom_launcher.R
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsBadgeTone
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsBrightnessSlider
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButton
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButtonVariant
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsCard
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsHueSlider
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsIcon
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsIconAsset
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsKelvinSlider
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsPill
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsPowerButton
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsPresetButton
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsSaturationSlider
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsStatusBadge
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsSubPageTopBar
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiEntity
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiLightPresets
-import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiMoodColorPreset
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.WireframeSampleData
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsPalette
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tabular
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tdsPressable
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
- * Full-screen Light control detail page (brightness, Kelvin, mood color presets).
+ * Full-screen Light control detail page (explicit power, brightness, Kelvin, RGB presets & HS sliders),
+ * strictly gated by `Light.supports*` capability flags.
  */
 @Composable
 fun LightDetailScreen(
     light: UiEntity,
     onBackClick: () -> Unit,
     onEditClick: () -> Unit,
-    onTogglePower: () -> Unit,
+    onTurnOn: () -> Unit,
+    onTurnOff: () -> Unit,
     onBrightnessChange: (Int) -> Unit,
     onKelvinChange: (Int) -> Unit,
-    onMoodColorSelect: (UiMoodColorPreset) -> Unit,
+    onRgbColorSelect: (red: Int, green: Int, blue: Int) -> Unit,
+    onHsColorChange: (hue: Float, saturation: Float) -> Unit,
     modifier: Modifier = Modifier,
     applySystemBarPadding: Boolean = true,
 ) {
+    val areaLabel = light.area.ifBlank { "Home Assistant" }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -74,7 +88,7 @@ fun LightDetailScreen(
     ) {
         TdsSubPageTopBar(
             title = light.name,
-            subtitle = stringResource(R.string.light_detail_subtitle_format, light.area),
+            subtitle = stringResource(R.string.light_detail_subtitle_format, areaLabel),
             onBackClick = onBackClick,
             trailing = {
                 TdsPill(
@@ -97,9 +111,10 @@ fun LightDetailScreen(
                     )
                 }
                 TdsPowerButton(
-                    isOn = light.isOn,
+                    isOn = light.isOn && light.isAvailable,
                     contentDescription = stringResource(R.string.power_toggle),
-                    onClick = onTogglePower,
+                    onClick = { if (light.isOn) onTurnOff() else onTurnOn() },
+                    enabled = light.isAvailable,
                     size = 40.dp,
                     iconSize = 20.dp,
                 )
@@ -114,18 +129,46 @@ fun LightDetailScreen(
                 .padding(bottom = TdsTheme.spacing.s4),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (!light.isAvailable) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(TdsTheme.colors.redSoft)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.light_detail_unavailable_banner),
+                        style = TdsTheme.typography.t7.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = TdsTheme.colors.red,
+                    )
+                }
+            }
+
             BrightnessHeroCard(
                 light = light,
+                onTurnOn = onTurnOn,
+                onTurnOff = onTurnOff,
                 onBrightnessChange = onBrightnessChange,
             )
-            ColorTemperatureCard(
-                light = light,
-                onKelvinChange = onKelvinChange,
-            )
-            MoodColorCard(
-                light = light,
-                onMoodColorSelect = onMoodColorSelect,
-            )
+
+            if (light.supportsColorTemp) {
+                ColorTemperatureCard(
+                    light = light,
+                    onKelvinChange = onKelvinChange,
+                )
+            }
+
+            if (light.supportsColor) {
+                MoodColorCard(
+                    light = light,
+                    onRgbColorSelect = onRgbColorSelect,
+                    onHsColorChange = onHsColorChange,
+                )
+            }
         }
     }
 }
@@ -133,11 +176,17 @@ fun LightDetailScreen(
 @Composable
 private fun BrightnessHeroCard(
     light: UiEntity,
+    onTurnOn: () -> Unit,
+    onTurnOff: () -> Unit,
     onBrightnessChange: (Int) -> Unit,
 ) {
+    var displayedBrightness by remember(light.brightnessPercent, light.isOn) {
+        mutableIntStateOf(if (light.isOn) light.brightnessPercent else 0)
+    }
+
     val bulbShape = RoundedCornerShape(18.dp)
-    val bulbBg = if (light.isOn) light.moodColor else TdsTheme.colors.chip
-    val bulbIconTint = if (light.isOn) TdsPalette.Grey900 else TdsTheme.colors.inkMuted
+    val bulbBg = if (light.isOn && light.isAvailable) light.moodColor else TdsTheme.colors.chip
+    val bulbIconTint = if (light.isOn && light.isAvailable) TdsPalette.Grey900 else TdsTheme.colors.inkMuted
 
     TdsCard(
         modifier = Modifier.fillMaxWidth(),
@@ -156,7 +205,7 @@ private fun BrightnessHeroCard(
                     modifier = Modifier
                         .size(56.dp)
                         .then(
-                            if (light.isOn) {
+                            if (light.isOn && light.isAvailable) {
                                 Modifier.shadow(
                                     elevation = 10.dp,
                                     shape = bulbShape,
@@ -181,12 +230,19 @@ private fun BrightnessHeroCard(
 
                 Column {
                     Text(
-                        text = stringResource(R.string.light_detail_brightness_label),
+                        text = stringResource(
+                            if (light.supportsBrightness) R.string.light_detail_brightness_label else R.string.light_detail_power_label,
+                        ),
                         style = TdsTheme.typography.t7,
                         color = TdsTheme.colors.inkMuted,
                     )
                     Text(
-                        text = if (light.isOn) "${light.brightnessPercent}%" else stringResource(R.string.state_off),
+                        text = when {
+                            !light.isAvailable -> stringResource(R.string.state_unavailable)
+                            !light.isOn -> stringResource(R.string.state_off)
+                            light.supportsBrightness -> "${displayedBrightness}%"
+                            else -> stringResource(R.string.state_on)
+                        },
                         style = TdsTheme.typography.t1.tabular(),
                         color = TdsTheme.colors.inkPrimary,
                     )
@@ -194,29 +250,68 @@ private fun BrightnessHeroCard(
             }
 
             TdsStatusBadge(
-                text = stringResource(if (light.isOn) R.string.state_on else R.string.state_off),
-                tone = if (light.isOn) TdsBadgeTone.Brand else TdsBadgeTone.Neutral,
+                text = when {
+                    !light.isAvailable -> stringResource(R.string.state_unavailable)
+                    light.isOn -> stringResource(R.string.state_on)
+                    else -> stringResource(R.string.state_off)
+                },
+                tone = when {
+                    !light.isAvailable -> TdsBadgeTone.Danger
+                    light.isOn -> TdsBadgeTone.Brand
+                    else -> TdsBadgeTone.Neutral
+                },
             )
         }
 
-        TdsBrightnessSlider(
-            valuePercent = light.brightnessPercent,
-            isOn = light.isOn,
-            onValueChange = onBrightnessChange,
-            modifier = Modifier.padding(top = 14.dp, bottom = 10.dp),
-        )
+        if (light.supportsBrightness) {
+            TdsBrightnessSlider(
+                valuePercent = displayedBrightness,
+                isOn = light.isOn || displayedBrightness > 0,
+                enabled = light.isAvailable,
+                onValueChange = { displayedBrightness = it },
+                onValueChangeFinished = { committed -> onBrightnessChange(committed) },
+                modifier = Modifier.padding(top = 14.dp, bottom = 10.dp),
+            )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            UiLightPresets.BrightnessPresets.forEach { preset ->
-                TdsPresetButton(
-                    text = "$preset%",
-                    selected = light.isOn && light.brightnessPercent == preset,
-                    onClick = { onBrightnessChange(preset) },
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                UiLightPresets.BrightnessPresets.forEach { preset ->
+                    TdsPresetButton(
+                        text = "$preset%",
+                        selected = light.isOn && light.brightnessPercent == preset,
+                        onClick = {
+                            if (light.isAvailable) {
+                                displayedBrightness = preset
+                                onBrightnessChange(preset)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        tabular = true,
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TdsButton(
+                    text = stringResource(R.string.action_turn_on),
+                    onClick = onTurnOn,
+                    enabled = light.isAvailable && !light.isOn,
+                    variant = TdsButtonVariant.Fill,
                     modifier = Modifier.weight(1f),
-                    tabular = true,
+                )
+                TdsButton(
+                    text = stringResource(R.string.action_turn_off),
+                    onClick = onTurnOff,
+                    enabled = light.isAvailable && light.isOn,
+                    variant = TdsButtonVariant.Weak,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -228,6 +323,12 @@ private fun ColorTemperatureCard(
     light: UiEntity,
     onKelvinChange: (Int) -> Unit,
 ) {
+    val minK = light.minColorTempKelvin.coerceAtLeast(1500)
+    val maxK = light.maxColorTempKelvin.coerceAtLeast(minK + 100)
+    var displayedKelvin by remember(light.kelvin, minK, maxK) {
+        mutableIntStateOf(light.kelvin.coerceIn(minK, maxK))
+    }
+
     TdsCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(20.dp),
@@ -245,8 +346,8 @@ private fun ColorTemperatureCard(
             Text(
                 text = stringResource(
                     R.string.light_detail_kelvin_value_format,
-                    light.kelvin,
-                    UiLightPresets.kelvinLabel(light.kelvin),
+                    displayedKelvin,
+                    UiLightPresets.kelvinLabel(displayedKelvin),
                 ),
                 style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.Bold).tabular(),
                 color = TdsTheme.colors.inkSecondary,
@@ -254,8 +355,12 @@ private fun ColorTemperatureCard(
         }
 
         TdsKelvinSlider(
-            kelvin = light.kelvin,
-            onKelvinChange = onKelvinChange,
+            kelvin = displayedKelvin,
+            minKelvin = minK,
+            maxKelvin = maxK,
+            enabled = light.isAvailable,
+            onKelvinChange = { displayedKelvin = it },
+            onKelvinChangeFinished = { committed -> onKelvinChange(committed) },
             modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
         )
 
@@ -264,15 +369,20 @@ private fun ColorTemperatureCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val presets = listOf(
-                2700 to stringResource(R.string.light_kelvin_warm),
-                4000 to stringResource(R.string.light_kelvin_neutral),
-                6500 to stringResource(R.string.light_kelvin_cool),
+                2700.coerceIn(minK, maxK) to stringResource(R.string.light_kelvin_warm),
+                4000.coerceIn(minK, maxK) to stringResource(R.string.light_kelvin_neutral),
+                6500.coerceIn(minK, maxK) to stringResource(R.string.light_kelvin_cool),
             )
             presets.forEach { (kelvin, label) ->
                 TdsPresetButton(
                     text = label,
-                    selected = light.isOn && abs(light.kelvin - kelvin) <= 300,
-                    onClick = { onKelvinChange(kelvin) },
+                    selected = light.isOn && abs(displayedKelvin - kelvin) <= 300,
+                    onClick = {
+                        if (light.isAvailable) {
+                            displayedKelvin = kelvin
+                            onKelvinChange(kelvin)
+                        }
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -283,8 +393,12 @@ private fun ColorTemperatureCard(
 @Composable
 private fun MoodColorCard(
     light: UiEntity,
-    onMoodColorSelect: (UiMoodColorPreset) -> Unit,
+    onRgbColorSelect: (red: Int, green: Int, blue: Int) -> Unit,
+    onHsColorChange: (hue: Float, saturation: Float) -> Unit,
 ) {
+    var displayedHue by remember(light.hue) { mutableFloatStateOf(light.hue) }
+    var displayedSaturation by remember(light.saturation) { mutableFloatStateOf(light.saturation) }
+
     TdsCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(20.dp),
@@ -306,6 +420,7 @@ private fun MoodColorCard(
             )
         }
 
+        // RGB preset swatches
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -318,7 +433,16 @@ private fun MoodColorCard(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .tdsPressable(role = Role.RadioButton, onClick = { onMoodColorSelect(preset) })
+                        .tdsPressable(
+                            enabled = light.isAvailable,
+                            role = Role.RadioButton,
+                            onClick = {
+                                val r = (preset.color.red * 255f).roundToInt().coerceIn(0, 255)
+                                val g = (preset.color.green * 255f).roundToInt().coerceIn(0, 255)
+                                val b = (preset.color.blue * 255f).roundToInt().coerceIn(0, 255)
+                                onRgbColorSelect(r, g, b)
+                            },
+                        )
                         .then(
                             if (isSelected) {
                                 Modifier.border(
@@ -345,6 +469,64 @@ private fun MoodColorCard(
                 )
             }
         }
+
+        // Hue & Saturation sliders (setHsColor)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.light_detail_hue_label),
+                style = TdsTheme.typography.t7.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                color = TdsTheme.colors.inkMuted,
+            )
+            Text(
+                text = "${displayedHue.roundToInt()}°",
+                style = TdsTheme.typography.t7.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold).tabular(),
+                color = TdsTheme.colors.inkSecondary,
+            )
+        }
+        TdsHueSlider(
+            hue = displayedHue,
+            enabled = light.isAvailable,
+            onHueChange = { displayedHue = it },
+            onHueChangeFinished = { committedHue ->
+                onHsColorChange(committedHue, displayedSaturation)
+            },
+            modifier = Modifier.padding(top = 4.dp),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.light_detail_saturation_label),
+                style = TdsTheme.typography.t7.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                color = TdsTheme.colors.inkMuted,
+            )
+            Text(
+                text = "${displayedSaturation.roundToInt()}%",
+                style = TdsTheme.typography.t7.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold).tabular(),
+                color = TdsTheme.colors.inkSecondary,
+            )
+        }
+        TdsSaturationSlider(
+            hue = displayedHue,
+            saturation = displayedSaturation,
+            enabled = light.isAvailable,
+            onSaturationChange = { displayedSaturation = it },
+            onSaturationChangeFinished = { committedSat ->
+                onHsColorChange(displayedHue, committedSat)
+            },
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
@@ -356,10 +538,12 @@ private fun LightDetailOnPreview() {
             light = WireframeSampleData.Entities.first(),
             onBackClick = {},
             onEditClick = {},
-            onTogglePower = {},
+            onTurnOn = {},
+            onTurnOff = {},
             onBrightnessChange = {},
             onKelvinChange = {},
-            onMoodColorSelect = {},
+            onRgbColorSelect = { _, _, _ -> },
+            onHsColorChange = { _, _ -> },
             applySystemBarPadding = false,
         )
     }
@@ -367,16 +551,46 @@ private fun LightDetailOnPreview() {
 
 @TossFrontScreenPreview
 @Composable
-private fun LightDetailOffPreview() {
+private fun LightDetailOnOffOnlyPreview() {
     TdsTheme {
         LightDetailScreen(
-            light = WireframeSampleData.Entities.first().copy(isOn = false),
+            light = WireframeSampleData.Entities.first().copy(
+                name = "현관 센서등",
+                area = "현관",
+                supportsBrightness = false,
+                supportsColorTemp = false,
+                supportsColor = false,
+            ),
             onBackClick = {},
             onEditClick = {},
-            onTogglePower = {},
+            onTurnOn = {},
+            onTurnOff = {},
             onBrightnessChange = {},
             onKelvinChange = {},
-            onMoodColorSelect = {},
+            onRgbColorSelect = { _, _, _ -> },
+            onHsColorChange = { _, _ -> },
+            applySystemBarPadding = false,
+        )
+    }
+}
+
+@TossFrontScreenPreview
+@Composable
+private fun LightDetailUnavailablePreview() {
+    TdsTheme {
+        LightDetailScreen(
+            light = WireframeSampleData.Entities.first().copy(
+                isOn = false,
+                isAvailable = false,
+            ),
+            onBackClick = {},
+            onEditClick = {},
+            onTurnOn = {},
+            onTurnOff = {},
+            onBrightnessChange = {},
+            onKelvinChange = {},
+            onRgbColorSelect = { _, _, _ -> },
+            onHsColorChange = { _, _ -> },
             applySystemBarPadding = false,
         )
     }

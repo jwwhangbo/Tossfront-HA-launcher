@@ -8,13 +8,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.ConnectionState
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.DiscoveryState
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.EntityDisplayMetadata
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaDomainPolicy
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaInvalidFilterPatternException
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.LightColorMode
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.OAuthPrompt
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.SavedServer
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.SavedServerProfileSummary
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsIconAsset
-import java.util.regex.PatternSyntaxException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.map
 
 enum class UiEntityDomain(val isSupported: Boolean) {
     Light(isSupported = true),
     Climate(isSupported = false),
     Switch(isSupported = false),
+    Other(isSupported = false),
 }
 
 enum class UiThemePreference {
@@ -40,14 +55,24 @@ data class UiEntity(
     val area: String,
     val isPinned: Boolean,
     val isOn: Boolean,
+    val isAvailable: Boolean = true,
+    val isSupportedOverride: Boolean? = null,
+    val supportsBrightness: Boolean = domain == UiEntityDomain.Light,
     val brightnessPercent: Int = 80,
+    val supportsColorTemp: Boolean = domain == UiEntityDomain.Light,
     val kelvin: Int = 4000,
+    val minColorTempKelvin: Int = 2700,
+    val maxColorTempKelvin: Int = 6500,
+    val supportsColor: Boolean = domain == UiEntityDomain.Light,
+    val hue: Float = 38f,
+    val saturation: Float = 29f,
+    val activeColorMode: LightColorMode = LightColorMode.COLOR_TEMP,
     val moodColor: Color = Color(0xFFFFE4B5),
     val moodColorLabel: String = "따뜻한 백색",
     val onSubtitle: String = "켜짐",
     val offSubtitle: String = "꺼짐",
 ) {
-    val isSupported: Boolean get() = domain.isSupported
+    val isSupported: Boolean get() = isSupportedOverride ?: domain.isSupported
 }
 
 @Immutable
@@ -109,31 +134,29 @@ fun evaluateDiscoveryRules(
     val blacklistLines = parseRuleLines(blacklistText)
 
     val whitelistRegexes = try {
-        whitelistLines.map(::compileDiscoveryPattern)
-    } catch (e: PatternSyntaxException) {
+        whitelistLines.map(HaDomainPolicy::compilePattern)
+    } catch (e: HaInvalidFilterPatternException) {
         return UiDiscoveryEvaluation(
             matchedEntities = emptyList(),
             totalCount = entities.size,
-            syntaxError = e.description ?: e.message ?: "Invalid regex",
+            syntaxError = e.message ?: "Invalid regex",
         )
     }
 
     val blacklistRegexes = try {
-        blacklistLines.map(::compileDiscoveryPattern)
-    } catch (e: PatternSyntaxException) {
+        blacklistLines.map(HaDomainPolicy::compilePattern)
+    } catch (e: HaInvalidFilterPatternException) {
         return UiDiscoveryEvaluation(
             matchedEntities = emptyList(),
             totalCount = entities.size,
-            syntaxError = e.description ?: e.message ?: "Invalid regex",
+            syntaxError = e.message ?: "Invalid regex",
         )
     }
 
     val matched = entities.filter { entity ->
-        val inWhitelist = whitelistRegexes.isEmpty() ||
-            whitelistRegexes.any { it.containsMatchIn(entity.entityId) }
-        if (!inWhitelist) return@filter false
-        val inBlacklist = blacklistRegexes.any { it.containsMatchIn(entity.entityId) }
-        !inBlacklist
+        if (whitelistRegexes.any { it.containsMatchIn(entity.entityId) }) return@filter true
+        if (blacklistRegexes.any { it.containsMatchIn(entity.entityId) }) return@filter false
+        true
     }
 
     return UiDiscoveryEvaluation(
@@ -141,25 +164,6 @@ fun evaluateDiscoveryRules(
         totalCount = entities.size,
         syntaxError = null,
     )
-}
-
-private fun compileDiscoveryPattern(rule: String): Regex {
-    if (rule.length >= 2 && rule.startsWith("/") && rule.endsWith("/")) {
-        val inner = rule.substring(1, rule.length - 1)
-        return Regex(inner, RegexOption.IGNORE_CASE)
-    }
-    val regexString = buildString {
-        append('^')
-        for (ch in rule) {
-            when (ch) {
-                '*' -> append(".*")
-                '?' -> append('.')
-                else -> append(Regex.escape(ch.toString()))
-            }
-        }
-        append('$')
-    }
-    return Regex(regexString, RegexOption.IGNORE_CASE)
 }
 
 /**
@@ -297,87 +301,225 @@ object WireframeSampleData {
 }
 
 /**
- * In-memory UI state holder for the UI-only phase.
- * Replaced by real Home Assistant repository adapters when connections are wired.
+ * Unified UI state holder contract implemented by both [HaLauncherStateHolder] (production)
+ * and [FakeLauncherStateHolder] (Compose previews).
+ */
+@Stable
+interface LauncherStateHolder {
+    val connectionState: ConnectionState
+    val activeServer: SavedServer?
+    val discoveryState: DiscoveryState
+    val savedServerProfiles: List<SavedServerProfileSummary>
+    val serverSummary: UiServerSummary
+
+    val pinnedEntities: List<UiEntity>
+    val pinnedEntityIds: List<String>
+    val knownAreas: List<String>
+    val discoveredEntities: List<UiEntity>
+    val isLoadingDiscovered: Boolean
+    val discoveredError: String?
+    val discoveryRules: UiDiscoveryRules
+
+    val themePreference: UiThemePreference
+    val snackbarEvents: SharedFlow<String>
+
+    fun startDiscovery(timeoutSeconds: Int = 10)
+    fun stopDiscovery()
+    suspend fun startOAuthSignIn(
+        serverUrl: String,
+        mdnsUuid: String? = null,
+        initialName: String? = null,
+    ): Result<OAuthPrompt>
+    suspend fun awaitOAuthCompletion(): Result<SavedServer>
+    suspend fun completeOAuthFromCallbackUri(callbackUri: String): Result<SavedServer>
+    fun cancelOAuthSignIn()
+
+    fun signOut()
+    fun purgeServerProfile(serverId: String)
+    fun clearAllData()
+
+    fun refreshDiscoveredEntities()
+    suspend fun loadDiscoveryFilterLists(): UiDiscoveryRules
+    suspend fun saveDiscoveryRules(whitelistText: String, blacklistText: String): Result<Unit>
+
+    fun pinEntity(entityId: String)
+    fun unpinEntity(entityId: String)
+    fun applyPinnedEntityIds(orderedPinnedIds: List<String>)
+    fun updateEntityMetadata(entityId: String, name: String, area: String)
+    suspend fun reimportEntityMetadataFromServer(entityId: String): Result<EntityDisplayMetadata>
+
+    fun observeLightEntity(entityId: String): Flow<UiEntity?>
+    fun toggleEntityPower(entityId: String)
+    fun turnOnLight(entityId: String)
+    fun turnOffLight(entityId: String)
+    fun setLightBrightness(entityId: String, percent: Int)
+    fun setLightColorTemperature(entityId: String, kelvin: Int, brightnessPercent: Int? = null)
+    fun setLightHsColor(entityId: String, hue: Float, saturation: Float, brightnessPercent: Int? = null)
+    fun setLightRgbColor(entityId: String, red: Int, green: Int, blue: Int, brightnessPercent: Int? = null)
+
+    fun cycleThemePreference()
+}
+
+/**
+ * In-memory UI state holder used for Compose `@Preview`s.
  */
 @Stable
 class FakeLauncherStateHolder(
     initialConnected: Boolean = true,
     initialEntities: List<UiEntity> = WireframeSampleData.Entities,
     initialTheme: UiThemePreference = UiThemePreference.Light,
-) {
-    var serverSummary by mutableStateOf(
-        UiServerSummary(
-            isConnected = initialConnected,
-            serverName = WireframeSampleData.DefaultServerName,
-            serverUrl = WireframeSampleData.DefaultServerUrl,
+) : LauncherStateHolder {
+    private val initialServer = SavedServer(
+        serverId = "preview-server",
+        mdnsUuid = "preview-uuid",
+        baseUrl = WireframeSampleData.DefaultServerUrl,
+        locationName = WireframeSampleData.DefaultServerName,
+        version = "2026.2.0",
+    )
+
+    override var connectionState by mutableStateOf<ConnectionState>(
+        if (initialConnected) ConnectionState.Connected(initialServer) else ConnectionState.Disconnected,
+    )
+        private set
+
+    override var activeServer by mutableStateOf<SavedServer?>(
+        if (initialConnected) initialServer else null,
+    )
+        private set
+
+    override var discoveryState by mutableStateOf<DiscoveryState>(DiscoveryState.Idle)
+        private set
+
+    override var savedServerProfiles by mutableStateOf(
+        listOf(
+            SavedServerProfileSummary(
+                serverId = initialServer.serverId,
+                lastKnownName = initialServer.locationName,
+                lastKnownUrl = initialServer.baseUrl,
+                pinnedCount = initialEntities.count { it.isPinned },
+                savedEntityMetadataCount = initialEntities.size,
+                isActiveServer = initialConnected,
+            ),
         ),
     )
         private set
 
+    override val serverSummary: UiServerSummary
+        get() = UiServerSummary(
+            isConnected = connectionState is ConnectionState.Connected,
+            serverName = activeServer?.locationName ?: WireframeSampleData.DefaultServerName,
+            serverUrl = activeServer?.baseUrl ?: WireframeSampleData.DefaultServerUrl,
+        )
+
+    private val entitiesFlow = MutableStateFlow(initialEntities)
+
     var entities by mutableStateOf(initialEntities)
         private set
 
-    var discoveryRules by mutableStateOf(WireframeSampleData.DefaultDiscoveryRules)
+    override var discoveryRules by mutableStateOf(WireframeSampleData.DefaultDiscoveryRules)
         private set
 
-    var themePreference by mutableStateOf(initialTheme)
+    override var themePreference by mutableStateOf(initialTheme)
         private set
 
-    val discoveredEntities: List<UiEntity>
+    override val isLoadingDiscovered: Boolean = false
+    override val discoveredError: String? = null
+
+    private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    override val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
+
+    override val discoveredEntities: List<UiEntity>
         get() = evaluateDiscoveryRules(
             entities = entities,
             whitelistText = discoveryRules.whitelistText,
             blacklistText = discoveryRules.blacklistText,
         ).let { eval -> if (eval.syntaxError == null) eval.matchedEntities else entities }
 
-    val pinnedLights: List<UiEntity>
-        get() = entities.filter { it.isPinned && it.isSupported }
+    override val pinnedEntities: List<UiEntity>
+        get() = entities.filter { it.isPinned }
 
-    fun findEntity(entityId: String): UiEntity? = entities.find { it.entityId == entityId }
+    override val pinnedEntityIds: List<String>
+        get() = entities.filter { it.isPinned }.map { it.entityId }
 
-    fun toggleEntityPower(entityId: String) {
-        if (!serverSummary.isConnected) return
-        updateEntity(entityId) { it.copy(isOn = !it.isOn) }
+    override val knownAreas: List<String>
+        get() = entities.map { it.area }.filter { it.isNotBlank() }.distinct()
+
+    override fun startDiscovery(timeoutSeconds: Int) {}
+    override fun stopDiscovery() {}
+
+    override suspend fun startOAuthSignIn(
+        serverUrl: String,
+        mdnsUuid: String?,
+        initialName: String?,
+    ): Result<OAuthPrompt> {
+        val trimmed = serverUrl.trim().ifEmpty { WireframeSampleData.DefaultServerUrl }
+        return Result.success(
+            OAuthPrompt(
+                authorizeUrl = "$trimmed/auth/authorize",
+                redirectUri = "http://127.0.0.1:8765/auth/callback",
+                state = "preview-state",
+            ),
+        )
     }
 
-    fun updateLightBrightness(entityId: String, brightnessPercent: Int) {
-        updateEntity(entityId) {
-            it.copy(
-                isOn = true,
-                brightnessPercent = brightnessPercent.coerceIn(1, 100),
-            )
+    override suspend fun awaitOAuthCompletion(): Result<SavedServer> {
+        connectionState = ConnectionState.Connected(initialServer)
+        activeServer = initialServer
+        return Result.success(initialServer)
+    }
+
+    override suspend fun completeOAuthFromCallbackUri(callbackUri: String): Result<SavedServer> {
+        return awaitOAuthCompletion()
+    }
+
+    override fun cancelOAuthSignIn() {}
+
+    override fun signOut() {
+        connectionState = ConnectionState.Disconnected
+        activeServer = null
+    }
+
+    override fun purgeServerProfile(serverId: String) {
+        savedServerProfiles = savedServerProfiles.filterNot { it.serverId == serverId }
+        if (activeServer?.serverId == serverId) {
+            signOut()
         }
     }
 
-    fun updateLightKelvin(entityId: String, kelvin: Int) {
-        val (color, label) = when {
-            kelvin <= 3200 -> Color(0xFFFFE4B5) to "따뜻한 백색"
-            kelvin <= 4800 -> Color(0xFFFFF5E1) to "자연 주백색"
-            else -> Color(0xFFF4F8FF) to "맑은 주광"
-        }
-        updateEntity(entityId) {
-            it.copy(
-                isOn = true,
-                kelvin = kelvin.coerceIn(2700, 6500),
-                moodColor = color,
-                moodColorLabel = label,
-            )
-        }
+    override fun clearAllData() {
+        savedServerProfiles = emptyList()
+        signOut()
     }
 
-    fun updateLightMoodColor(entityId: String, preset: UiMoodColorPreset) {
-        updateEntity(entityId) {
-            it.copy(
-                isOn = true,
-                moodColor = preset.color,
-                moodColorLabel = preset.label,
-                kelvin = preset.kelvin,
-            )
-        }
+    override fun refreshDiscoveredEntities() {}
+
+    override suspend fun loadDiscoveryFilterLists(): UiDiscoveryRules = discoveryRules
+
+    override suspend fun saveDiscoveryRules(whitelistText: String, blacklistText: String): Result<Unit> {
+        discoveryRules = UiDiscoveryRules(
+            whitelistText = whitelistText,
+            blacklistText = blacklistText,
+        )
+        return Result.success(Unit)
     }
 
-    fun updateEntityMetadata(entityId: String, name: String, area: String) {
+    override fun pinEntity(entityId: String) {
+        updateEntity(entityId) { it.copy(isPinned = true) }
+    }
+
+    override fun unpinEntity(entityId: String) {
+        updateEntity(entityId) { it.copy(isPinned = false) }
+    }
+
+    override fun applyPinnedEntityIds(orderedPinnedIds: List<String>) {
+        val pinnedSet = orderedPinnedIds.toSet()
+        entities = entities.map { entity ->
+            entity.copy(isPinned = entity.isSupported && entity.entityId in pinnedSet)
+        }
+        entitiesFlow.value = entities
+    }
+
+    override fun updateEntityMetadata(entityId: String, name: String, area: String) {
         val trimmedName = name.trim()
         val trimmedArea = area.trim()
         updateEntity(entityId) {
@@ -388,28 +530,86 @@ class FakeLauncherStateHolder(
         }
     }
 
-    fun applyPinnedEntityIds(pinnedIds: Set<String>) {
-        entities = entities.map { entity ->
-            entity.copy(isPinned = entity.isSupported && entity.entityId in pinnedIds)
+    override suspend fun reimportEntityMetadataFromServer(entityId: String): Result<EntityDisplayMetadata> {
+        val existing = entities.find { it.entityId == entityId }
+            ?: return Result.failure(IllegalStateException("Entity not found"))
+        return Result.success(EntityDisplayMetadata(name = existing.name, area = existing.area))
+    }
+
+    override fun observeLightEntity(entityId: String): Flow<UiEntity?> =
+        entitiesFlow.map { list -> list.find { it.entityId == entityId } }
+
+    override fun toggleEntityPower(entityId: String) {
+        if (!serverSummary.isConnected) return
+        updateEntity(entityId) { it.copy(isOn = !it.isOn) }
+    }
+
+    override fun turnOnLight(entityId: String) {
+        updateEntity(entityId) { it.copy(isOn = true) }
+    }
+
+    override fun turnOffLight(entityId: String) {
+        updateEntity(entityId) { it.copy(isOn = false) }
+    }
+
+    override fun setLightBrightness(entityId: String, percent: Int) {
+        updateEntity(entityId) {
+            if (percent <= 0) {
+                it.copy(isOn = false, brightnessPercent = 0)
+            } else {
+                it.copy(isOn = true, brightnessPercent = percent.coerceIn(1, 100))
+            }
         }
     }
 
-    fun saveDiscoveryRules(whitelistText: String, blacklistText: String) {
-        discoveryRules = UiDiscoveryRules(
-            whitelistText = whitelistText,
-            blacklistText = blacklistText,
-        )
+    override fun setLightColorTemperature(entityId: String, kelvin: Int, brightnessPercent: Int?) {
+        val (color, label) = when {
+            kelvin <= 3200 -> Color(0xFFFFE4B5) to "따뜻한 백색"
+            kelvin <= 4800 -> Color(0xFFFFF5E1) to "자연 주백색"
+            else -> Color(0xFFF4F8FF) to "맑은 주광"
+        }
+        updateEntity(entityId) {
+            it.copy(
+                isOn = true,
+                kelvin = kelvin.coerceIn(it.minColorTempKelvin, it.maxColorTempKelvin),
+                brightnessPercent = brightnessPercent ?: it.brightnessPercent,
+                moodColor = color,
+                moodColorLabel = label,
+                activeColorMode = LightColorMode.COLOR_TEMP,
+            )
+        }
     }
 
-    fun completeMockLogin(serverUrl: String) {
-        val trimmed = serverUrl.trim().ifEmpty { WireframeSampleData.DefaultServerUrl }
-        serverSummary = serverSummary.copy(
-            isConnected = true,
-            serverUrl = trimmed,
-        )
+    override fun setLightHsColor(entityId: String, hue: Float, saturation: Float, brightnessPercent: Int?) {
+        val color = Color.hsv(hue.coerceIn(0f, 360f), (saturation / 100f).coerceIn(0f, 1f), 1f)
+        updateEntity(entityId) {
+            it.copy(
+                isOn = true,
+                hue = hue.coerceIn(0f, 360f),
+                saturation = saturation.coerceIn(0f, 100f),
+                brightnessPercent = brightnessPercent ?: it.brightnessPercent,
+                moodColor = color,
+                moodColorLabel = "HS 색상",
+                activeColorMode = LightColorMode.COLOR,
+            )
+        }
     }
 
-    fun cycleThemePreference() {
+    override fun setLightRgbColor(entityId: String, red: Int, green: Int, blue: Int, brightnessPercent: Int?) {
+        val color = Color(red.coerceIn(0, 255), green.coerceIn(0, 255), blue.coerceIn(0, 255))
+        val matchingPreset = UiLightPresets.MoodColors.find { it.color == color }
+        updateEntity(entityId) {
+            it.copy(
+                isOn = true,
+                brightnessPercent = brightnessPercent ?: it.brightnessPercent,
+                moodColor = color,
+                moodColorLabel = matchingPreset?.label ?: "RGB 색상",
+                activeColorMode = LightColorMode.COLOR,
+            )
+        }
+    }
+
+    override fun cycleThemePreference() {
         themePreference = when (themePreference) {
             UiThemePreference.Light -> UiThemePreference.Dark
             UiThemePreference.Dark -> UiThemePreference.System
@@ -419,6 +619,7 @@ class FakeLauncherStateHolder(
 
     private fun updateEntity(entityId: String, transform: (UiEntity) -> UiEntity) {
         entities = entities.map { if (it.entityId == entityId) transform(it) else it }
+        entitiesFlow.value = entities
     }
 }
 

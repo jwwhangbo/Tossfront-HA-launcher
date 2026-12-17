@@ -32,6 +32,7 @@ enum class TopBarHaStatus {
     Connected,
     Disconnected,
     Connecting,
+    AuthFailed,
 }
 
 @Immutable
@@ -57,6 +58,7 @@ fun LauncherTopBar(
             TopBarHaStatus.Connected -> TdsTheme.colors.green
             TopBarHaStatus.Disconnected -> TdsTheme.colors.orange
             TopBarHaStatus.Connecting -> TdsTheme.colors.brand
+            TopBarHaStatus.AuthFailed -> TdsTheme.colors.red
         },
         animationSpec = tween(durationMillis = 150),
         label = "haStatusDotColor",
@@ -65,6 +67,7 @@ fun LauncherTopBar(
         TopBarHaStatus.Connected -> stringResource(R.string.ha_status_connected)
         TopBarHaStatus.Disconnected -> stringResource(R.string.ha_status_disconnected)
         TopBarHaStatus.Connecting -> stringResource(R.string.ha_status_connecting)
+        TopBarHaStatus.AuthFailed -> stringResource(R.string.ha_status_auth_failed)
     }
 
     Row(
@@ -173,6 +176,15 @@ private fun LauncherTopBarStatesPreview() {
                     dateText = "12월 17일 (목)",
                     haStatus = TopBarHaStatus.Connecting,
                     indoorTemperatureText = null,
+                ),
+                onHaStatusClick = {},
+            )
+            LauncherTopBar(
+                state = LauncherTopBarState(
+                    timeText = "08:05",
+                    dateText = "12월 17일 (목)",
+                    haStatus = TopBarHaStatus.AuthFailed,
+                    indoorTemperatureText = "22.4°C",
                 ),
                 onHaStatusClick = {},
             )

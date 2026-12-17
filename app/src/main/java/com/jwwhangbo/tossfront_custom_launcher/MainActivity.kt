@@ -8,7 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiThemePreference
-import com.jwwhangbo.tossfront_custom_launcher.ui.model.rememberFakeLauncherStateHolder
+import com.jwwhangbo.tossfront_custom_launcher.ui.model.rememberHaLauncherStateHolder
 import com.jwwhangbo.tossfront_custom_launcher.ui.navigation.LauncherApp
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 
@@ -16,8 +16,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val appContainer = (applicationContext as TossFrontLauncherApp).appContainer
         setContent {
-            val stateHolder = rememberFakeLauncherStateHolder()
+            val stateHolder = rememberHaLauncherStateHolder(appContainer)
             val darkTheme = when (stateHolder.themePreference) {
                 UiThemePreference.Light -> false
                 UiThemePreference.Dark -> true
