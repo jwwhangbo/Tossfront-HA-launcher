@@ -1,3 +1,26 @@
 <resources>
-    <string name="app_name">tossfront_custom_launcher</string>
+    <string name="app_name">토스 프론트 런처</string>
+
+    <!-- Bottom Navigation Tabs -->
+    <string name="tab_home">홈</string>
+    <string name="tab_automation">자동화</string>
+    <string name="tab_settings">설정</string>
+
+    <!-- Common Actions & Accessibility -->
+    <string name="action_back">뒤로 가기</string>
+    <string name="action_close">닫기</string>
+    <string name="action_edit">편집</string>
+    <string name="action_save">저장하기</string>
+    <string name="action_previous">이전</string>
+    <string name="state_on">켜짐</string>
+    <string name="state_off">꺼짐</string>
+    <string name="power_toggle">전원 토글</string>
+
+    <!-- Route Placeholders (Phase A) -->
+    <string name="placeholder_route_title">%1$s</string>
+    <string name="placeholder_route_subtitle">화면 구현 예정</string>
+    <string name="route_title_light_detail">조명 상세</string>
+    <string name="route_title_light_edit">디바이스 편집</string>
+    <string name="route_title_pin_entities">디바이스 고정</string>
+    <string name="route_title_discovery_settings">디바이스 검색 설정</string>
 </resources>
