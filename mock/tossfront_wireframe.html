@@ -283,6 +283,11 @@
         <button onclick="togglePinnedState()" id="pinned-sim-btn" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold hover:opacity-90 transition">
           고정 기기: 4개
         </button>
+
+        <!-- Weather Preset Simulator -->
+        <button onclick="cycleWeather()" id="weather-sim-btn" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold hover:opacity-90 transition">
+          날씨: <span class="tds-emoji">☀️</span> 맑음
+        </button>
       </div>
     </div>
 
@@ -830,6 +835,56 @@
               </div>
             </div>
 
+            <!-- ==================== SCREEN OVERLAY: WEATHER CARD EDIT PAGE ==================== -->
+            <div id="weather-edit-page" class="hidden absolute inset-0 z-[25] flex flex-col tds-page-anim" style="background: var(--tds-canvas); color: var(--tds-ink-primary);">
+              <!-- Edit Top App Bar -->
+              <header class="px-4 pt-4 pb-3 flex items-center gap-2.5 shrink-0">
+                <button onclick="closeWeatherEdit()" aria-label="뒤로 가기" class="w-10 h-10 rounded-full flex items-center justify-center tds-pill tds-press" style="color: var(--tds-ink-primary);">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/>
+                  </svg>
+                </button>
+                <div>
+                  <h2 class="tds-t5 leading-tight">날씨 카드 편집</h2>
+                  <div class="text-xs font-medium" style="color: var(--tds-ink-muted);">카드 이름 설정</div>
+                </div>
+              </header>
+
+              <!-- Edit Form Content -->
+              <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-4 space-y-3.5">
+                <!-- Weather Card Name Input -->
+                <div class="tds-card p-5 space-y-3">
+                  <label for="we-name-input" class="tds-t6 font-bold block">카드 이름</label>
+                  <input id="we-name-input" type="text" value="우리 집 날씨" placeholder="예: 우리 집 날씨, 서울 강남구" onkeydown="if (event.key === 'Enter') saveWeatherEdit();" class="w-full px-3.5 py-3 rounded-[12px] tds-t6 outline-none" style="background: var(--tds-surface-subtle); color: var(--tds-ink-primary); border: 1px solid var(--tds-divider);" />
+                  <div class="flex flex-wrap gap-2 pt-0.5">
+                    <button type="button" onclick="selectWeatherNamePreset('우리 집 날씨')" class="we-name-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">우리 집 날씨</button>
+                    <button type="button" onclick="selectWeatherNamePreset('서울 강남구')" class="we-name-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">서울 강남구</button>
+                    <button type="button" onclick="selectWeatherNamePreset('출근길 날씨')" class="we-name-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">출근길 날씨</button>
+                    <button type="button" onclick="selectWeatherNamePreset('거실 밖 날씨')" class="we-name-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">거실 밖 날씨</button>
+                  </div>
+                </div>
+
+                <!-- Entity ID Info Card -->
+                <div class="tds-card p-5 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="tds-t6 font-bold">엔티티 정보</span>
+                    <span class="text-xs font-bold px-2.5 py-1 rounded-full" style="background: var(--tds-brand-soft); color: var(--tds-brand-soft-ink);">2열 카드</span>
+                  </div>
+                  <div class="px-3.5 py-3 rounded-[12px] flex items-center justify-between" style="background: var(--tds-surface-subtle);">
+                    <span class="text-xs font-semibold" style="color: var(--tds-ink-muted);">엔티티 ID</span>
+                    <span id="we-entity-id" class="text-xs font-mono font-semibold" style="color: var(--tds-ink-secondary);">weather.forecast_home</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Save CTA -->
+              <div class="px-4 pt-2 pb-4 shrink-0">
+                <button type="button" onclick="saveWeatherEdit()" class="tds-cta w-full tds-t6 font-bold">
+                  저장하기
+                </button>
+              </div>
+            </div>
+
             <!-- ==================== SCREEN OVERLAY: PIN DEVICES PAGE ==================== -->
             <div id="pin-devices-page" class="hidden absolute inset-0 z-20 flex flex-col tds-page-anim" style="background: var(--tds-canvas); color: var(--tds-ink-primary);">
               <!-- Pin Top App Bar -->
@@ -1022,7 +1077,7 @@
             <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
               <div class="font-bold">홈 탭 (2개 섹션)</div>
               <p class="text-[var(--muted-foreground)] mt-0.5">
-                상단: 홈 어시스턴트 2열 벤토 그리드(탭으로 토글, 미연결 시 온보딩 카드 표시).<br/>
+                상단: 홈 어시스턴트 2열 벤토 그리드 — 2열 전체 폭 날씨 카드(이름 편집·Tossface 이모지·시간대별 예보) + 조명 기기 카드(미연결 시 온보딩 카드 표시).<br/>
                 하단: 지하철·버스 정류장별 실시간 도착 정보 카드(임박 <span class="font-mono">#F04452</span> 강조).
               </p>
             </div>
@@ -1063,6 +1118,9 @@
     const state = {
       tab: 'home',
       styleMode: 'tds-light',
+      weatherIdx: 0,
+      weatherName: '우리 집 날씨',
+      weatherEntityId: 'weather.forecast_home',
       haConnected: true,
       hasPinnedDevices: true,
       activeLightId: null,
@@ -1356,7 +1414,7 @@
       const grid = document.getElementById('ha-grid-connected');
       let activeCount = 0;
 
-      grid.innerHTML = pinnedEntries.map(([id, d]) => {
+      const deviceCardsHtml = pinnedEntries.map(([id, d]) => {
         if (d.on) activeCount++;
         const cardClick = d.type === 'light' ? `openLightDetail('${id}')` : `toggleDevice('${id}')`;
         const iconBg = d.on ? 'var(--tds-brand-soft)' : 'var(--tds-chip)';
@@ -1384,6 +1442,8 @@
           </div>
         `;
       }).join('');
+
+      grid.innerHTML = buildWeatherCardHtml() + deviceCardsHtml;
 
       state.hasPinnedDevices = pinnedEntries.length > 0;
       updateHomeDeviceSection();
@@ -1658,6 +1718,7 @@
 
     function closeAllOverlays() {
       closeLightDetail();
+      closeWeatherEdit();
       closePinDevicesPage();
       closeDiscoverySettings();
       closeHaModal();
@@ -1914,11 +1975,233 @@
       switchTab('home');
     }
 
+    const WEATHER_PRESETS = [
+      {
+        emoji: '☀️',
+        condition: '맑음',
+        temp: '2°',
+        meta: '서울 강남구 · 최고 4° / 최저 -3°',
+        aqiLabel: '미세 좋음',
+        aqiTone: 'good',
+        subMetric: '체감 -2° · 습도 42%',
+        hourly: [
+          { time: '13시', emoji: '☀️', temp: '3°', pop: '' },
+          { time: '15시', emoji: '🌤️', temp: '4°', pop: '' },
+          { time: '18시', emoji: '⛅', temp: '1°', pop: '' },
+          { time: '21시', emoji: '🌙', temp: '-1°', pop: '' }
+        ]
+      },
+      {
+        emoji: '⛅',
+        condition: '구름 많음',
+        temp: '4°',
+        meta: '서울 강남구 · 최고 6° / 최저 -1°',
+        aqiLabel: '미세 보통',
+        aqiTone: 'moderate',
+        subMetric: '체감 1° · 습도 55%',
+        hourly: [
+          { time: '13시', emoji: '⛅', temp: '5°', pop: '' },
+          { time: '15시', emoji: '🌥️', temp: '6°', pop: '20%' },
+          { time: '18시', emoji: '☁️', temp: '3°', pop: '20%' },
+          { time: '21시', emoji: '☁️', temp: '1°', pop: '30%' }
+        ]
+      },
+      {
+        emoji: '🌧️',
+        condition: '비',
+        temp: '5°',
+        meta: '서울 강남구 · 최고 7° / 최저 2°',
+        aqiLabel: '미세 좋음',
+        aqiTone: 'good',
+        subMetric: '강수 80% · 습도 86%',
+        hourly: [
+          { time: '13시', emoji: '🌧️', temp: '5°', pop: '80%' },
+          { time: '15시', emoji: '🌧️', temp: '6°', pop: '70%' },
+          { time: '18시', emoji: '🌦️', temp: '4°', pop: '40%' },
+          { time: '21시', emoji: '☁️', temp: '3°', pop: '20%' }
+        ]
+      },
+      {
+        emoji: '⛈️',
+        condition: '뇌우',
+        temp: '7°',
+        meta: '서울 강남구 · 최고 9° / 최저 3°',
+        aqiLabel: '강풍 주의',
+        aqiTone: 'warn',
+        subMetric: '강수 90% · 풍속 9m/s',
+        hourly: [
+          { time: '13시', emoji: '⛈️', temp: '7°', pop: '90%' },
+          { time: '15시', emoji: '🌩️', temp: '8°', pop: '80%' },
+          { time: '18시', emoji: '🌧️', temp: '5°', pop: '60%' },
+          { time: '21시', emoji: '☁️', temp: '4°', pop: '20%' }
+        ]
+      },
+      {
+        emoji: '🌨️',
+        condition: '눈',
+        temp: '-2°',
+        meta: '서울 강남구 · 최고 0° / 최저 -6°',
+        aqiLabel: '미세 좋음',
+        aqiTone: 'good',
+        subMetric: '체감 -7° · 적설 2cm',
+        hourly: [
+          { time: '13시', emoji: '🌨️', temp: '-1°', pop: '70%' },
+          { time: '15시', emoji: '❄️', temp: '0°', pop: '60%' },
+          { time: '18시', emoji: '☁️', temp: '-3°', pop: '20%' },
+          { time: '21시', emoji: '🌙', temp: '-5°', pop: '' }
+        ]
+      },
+      {
+        emoji: '🌫️',
+        condition: '안개',
+        temp: '0°',
+        meta: '서울 강남구 · 최고 3° / 최저 -2°',
+        aqiLabel: '미세 나쁨',
+        aqiTone: 'bad',
+        subMetric: '가시거리 400m · 습도 92%',
+        hourly: [
+          { time: '13시', emoji: '🌫️', temp: '1°', pop: '' },
+          { time: '15시', emoji: '🌥️', temp: '3°', pop: '' },
+          { time: '18시', emoji: '☁️', temp: '0°', pop: '' },
+          { time: '21시', emoji: '🌫️', temp: '-1°', pop: '' }
+        ]
+      },
+      {
+        emoji: '🌙',
+        condition: '맑은 밤',
+        temp: '-3°',
+        meta: '서울 강남구 · 최고 4° / 최저 -5°',
+        aqiLabel: '미세 좋음',
+        aqiTone: 'good',
+        subMetric: '체감 -6° · 습도 38%',
+        hourly: [
+          { time: '22시', emoji: '🌙', temp: '-3°', pop: '' },
+          { time: '00시', emoji: '🌙', temp: '-4°', pop: '' },
+          { time: '03시', emoji: '☁️', temp: '-5°', pop: '' },
+          { time: '06시', emoji: '🌤️', temp: '-4°', pop: '' }
+        ]
+      }
+    ];
+
+    function getWeatherAqiStyle(tone) {
+      if (tone === 'good') return 'background: rgba(3, 178, 108, 0.14); color: var(--tds-green);';
+      if (tone === 'moderate') return 'background: var(--tds-brand-soft); color: var(--tds-brand-soft-ink);';
+      if (tone === 'warn') return 'background: var(--tds-orange-soft); color: var(--tds-orange);';
+      return 'background: var(--tds-red-soft); color: var(--tds-red);';
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function buildWeatherCardHtml() {
+      const w = WEATHER_PRESETS[state.weatherIdx % WEATHER_PRESETS.length];
+      const hourlyHtml = w.hourly.map(slot => `
+        <div class="px-2 py-2.5 rounded-[14px] flex flex-col items-center gap-1" style="background: var(--tds-surface-subtle);">
+          <span class="text-[11px] font-semibold tds-tnum" style="color: var(--tds-ink-muted);">${slot.time}</span>
+          <span class="tds-emoji text-lg leading-none my-0.5">${slot.emoji}</span>
+          <span class="text-xs font-bold tds-tnum">${slot.temp}</span>
+          ${slot.pop ? `<span class="text-[10px] font-bold tds-tnum leading-none" style="color: var(--tds-brand);">${slot.pop}</span>` : ''}
+        </div>
+      `).join('');
+
+      return `
+        <div onclick="cycleWeather()" id="weather-card" role="button" tabindex="0" aria-label="날씨 카드 — 탭하여 날씨 상태 전환" class="col-span-2 tds-card tds-press p-4 cursor-pointer space-y-3.5">
+          <!-- Card Header: Custom Name + Edit Button -->
+          <div class="flex items-center justify-between gap-2 pb-2.5 border-b" style="border-color: var(--tds-divider);">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="weather-card-name" class="tds-t6 font-bold truncate">${escapeHtml(state.weatherName)}</span>
+            </div>
+            <button type="button" onclick="event.stopPropagation(); openWeatherEdit()" aria-label="날씨 카드 이름 편집" class="h-7 px-2.5 rounded-full flex items-center gap-1 text-xs font-bold shrink-0 tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/>
+              </svg>
+              <span>편집</span>
+            </button>
+          </div>
+
+          <!-- Top Row: Emoji + Temp + Location + Air Quality -->
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3.5 min-w-0">
+              <div id="weather-icon-wrap" class="w-14 h-14 rounded-[18px] flex items-center justify-center shrink-0 transition-colors" style="background: var(--tds-surface-subtle);">
+                <span id="weather-emoji" class="tds-emoji text-[34px]">${w.emoji}</span>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-baseline gap-2">
+                  <span id="weather-temp" class="tds-t1 tds-tnum leading-none">${w.temp}</span>
+                  <span id="weather-cond" class="tds-t6 font-bold truncate">${w.condition}</span>
+                </div>
+                <div id="weather-meta" class="tds-t7 tds-tnum mt-1 truncate" style="color: var(--tds-ink-muted);">${w.meta}</div>
+              </div>
+            </div>
+
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+              <span id="weather-aqi-badge" class="text-xs font-bold px-2.5 py-1 rounded-full" style="${getWeatherAqiStyle(w.aqiTone)}">${w.aqiLabel}</span>
+              <span id="weather-sub-metric" class="text-xs font-medium tds-tnum" style="color: var(--tds-ink-muted);">${w.subMetric}</span>
+            </div>
+          </div>
+
+          <!-- Bottom Row: 4-Slot Hourly Forecast Strip -->
+          <div id="weather-hourly" class="grid grid-cols-4 gap-2">${hourlyHtml}</div>
+        </div>
+      `;
+    }
+
+    function renderWeather() {
+      const w = WEATHER_PRESETS[state.weatherIdx % WEATHER_PRESETS.length];
+      const simBtn = document.getElementById('weather-sim-btn');
+      if (simBtn) {
+        simBtn.innerHTML = '날씨: <span class="tds-emoji">' + w.emoji + '</span> ' + w.condition;
+      }
+      renderDevices();
+    }
+
+    function cycleWeather() {
+      state.weatherIdx = (state.weatherIdx + 1) % WEATHER_PRESETS.length;
+      renderWeather();
+    }
+
+    function openWeatherEdit() {
+      const input = document.getElementById('we-name-input');
+      input.value = state.weatherName;
+      document.getElementById('we-entity-id').textContent = state.weatherEntityId;
+      updateWeatherNameChips(state.weatherName);
+      document.getElementById('weather-edit-page').classList.remove('hidden');
+    }
+
+    function closeWeatherEdit() {
+      document.getElementById('weather-edit-page').classList.add('hidden');
+    }
+
+    function selectWeatherNamePreset(name) {
+      document.getElementById('we-name-input').value = name;
+      updateWeatherNameChips(name);
+    }
+
+    function updateWeatherNameChips(selectedName) {
+      document.querySelectorAll('.we-name-chip').forEach(chip => {
+        const active = chip.textContent.trim() === selectedName;
+        chip.style.background = active ? 'var(--tds-brand-soft)' : 'var(--tds-surface-subtle)';
+        chip.style.color = active ? 'var(--tds-brand-soft-ink)' : 'var(--tds-ink-secondary)';
+      });
+    }
+
+    function saveWeatherEdit() {
+      const newName = document.getElementById('we-name-input').value.trim();
+      if (newName) state.weatherName = newName;
+      renderDevices();
+      closeWeatherEdit();
+    }
+
     // Init
     setStyleMode('tds-light');
     switchTab('home');
+    renderWeather();
     updateHomeDeviceSection();
-    renderDevices();
   </script>
 </body>
 </html>
