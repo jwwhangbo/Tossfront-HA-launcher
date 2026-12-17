@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>토스 프론트 1세대 — 커스텀 런처 와이어프레임 (TDS)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <!-- Pretendard Variable + Tossface (TDS Font Stack) -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/toss/tossface/dist/tossface.css" />
+  <style>
+    :root {
+      --font-tds: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      --font-emoji: "Tossface", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+      /* Standalone browser fallbacks (overridden by Antigravity host panel when viewed as an artifact) */
+      --background: #F2F4F6;
+      --foreground: #191F28;
+      --card: #FFFFFF;
+      --border: #E5E8EB;
+      --secondary: #E5E8EB;
+      --secondary-foreground: #333D4B;
+      --muted-foreground: #6B7684;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #101013;
+        --foreground: #F9FAFB;
+        --card: #17171C;
+        --border: rgba(255, 255, 255, 0.08);
+        --secondary: #2C2C35;
+        --secondary-foreground: #E5E8EB;
+        --muted-foreground: #8B95A1;
+      }
+    }
+
+    body {
+      font-family: var(--font-tds);
+      word-break: keep-all;
+    }
+
+    .tds-emoji {
+      font-family: var(--font-emoji);
+      font-style: normal;
+      line-height: 1;
+    }
+
+    /* Hide scrollbar inside simulated device while keeping scroll */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* ==================== TDS Color Tokens (1:1 with TdsColors.kt) ==================== */
+    .tds-light {
+      --tds-canvas: #F2F4F6;
+      --tds-surface: #FFFFFF;
+      --tds-surface-elevated: #FFFFFF;
+      --tds-surface-subtle: #F9FAFB;
+      --tds-chip: #E5E8EB;
+      --tds-divider: #E5E8EB;
+      --tds-ink-primary: #191F28;
+      --tds-ink-secondary: #4E5968;
+      --tds-ink-muted: #8B95A1;
+      --tds-brand: #3182F6;
+      --tds-brand-pressed: #2272EB;
+      --tds-brand-soft: #E8F3FF;
+      --tds-brand-soft-ink: #1B64DA;
+      --tds-on-brand: #FFFFFF;
+      --tds-red: #F04452;
+      --tds-red-soft: #FFEEEE;
+      --tds-orange: #FE9800;
+      --tds-orange-soft: #FFF3E0;
+      --tds-green: #03B26C;
+      --tds-teal: #18A5A5;
+      --tds-scrim: rgba(0, 0, 0, 0.48);
+      --tds-nav: rgba(255, 255, 255, 0.96);
+      --tds-card-border: 0px solid transparent;
+      --tds-pill-border: 0px solid transparent;
+      --tds-nav-border: 1px solid #E5E8EB;
+    }
+
+    .tds-dark {
+      --tds-canvas: #101013;
+      --tds-surface: #17171C;
+      --tds-surface-elevated: #202027;
+      --tds-surface-subtle: #25252D;
+      --tds-chip: #2C2C35;
+      --tds-divider: rgba(255, 255, 255, 0.08);
+      --tds-ink-primary: #F9FAFB;
+      --tds-ink-secondary: #B0B8C1;
+      --tds-ink-muted: #6B7684;
+      --tds-brand: #3182F6;
+      --tds-brand-pressed: #2272EB;
+      --tds-brand-soft: rgba(49, 130, 246, 0.18);
+      --tds-brand-soft-ink: #64A8FF;
+      --tds-on-brand: #FFFFFF;
+      --tds-red: #F04452;
+      --tds-red-soft: rgba(240, 68, 82, 0.18);
+      --tds-orange: #FFA927;
+      --tds-orange-soft: rgba(254, 152, 0, 0.18);
+      --tds-green: #03B26C;
+      --tds-teal: #18A5A5;
+      --tds-scrim: rgba(0, 0, 0, 0.60);
+      --tds-nav: rgba(23, 23, 28, 0.96);
+      --tds-card-border: 0px solid transparent;
+      --tds-pill-border: 0px solid transparent;
+      --tds-nav-border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .tds-blueprint {
+      --tds-canvas: #F8FAFC;
+      --tds-surface: #FFFFFF;
+      --tds-surface-elevated: #FFFFFF;
+      --tds-surface-subtle: #F1F5F9;
+      --tds-chip: #E2E8F0;
+      --tds-divider: #CBD5E1;
+      --tds-ink-primary: #0F172A;
+      --tds-ink-secondary: #334155;
+      --tds-ink-muted: #64748B;
+      --tds-brand: #334155;
+      --tds-brand-pressed: #1E293B;
+      --tds-brand-soft: #E2E8F0;
+      --tds-brand-soft-ink: #0F172A;
+      --tds-on-brand: #FFFFFF;
+      --tds-red: #0F172A;
+      --tds-red-soft: #E2E8F0;
+      --tds-orange: #475569;
+      --tds-orange-soft: #E2E8F0;
+      --tds-green: #334155;
+      --tds-teal: #475569;
+      --tds-scrim: rgba(15, 23, 42, 0.48);
+      --tds-nav: #FFFFFF;
+      --tds-card-border: 1.5px dashed #94A3B8;
+      --tds-pill-border: 1px dashed #94A3B8;
+      --tds-nav-border: 1.5px dashed #94A3B8;
+    }
+
+    /* ==================== TDS Typography Scale (t1-t7) ==================== */
+    .tds-t1 { font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.025em; }
+    .tds-t3 { font-size: 22px; line-height: 31px; font-weight: 700; letter-spacing: -0.02em; }
+    .tds-t4 { font-size: 20px; line-height: 29px; font-weight: 700; letter-spacing: -0.02em; }
+    .tds-t5 { font-size: 17px; line-height: 25.5px; font-weight: 700; letter-spacing: -0.015em; }
+    .tds-t6 { font-size: 15px; line-height: 22.5px; font-weight: 600; letter-spacing: -0.01em; }
+    .tds-t7 { font-size: 13px; line-height: 19.5px; font-weight: 500; letter-spacing: -0.005em; }
+    .tds-tnum { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+
+    /* ==================== TDS Surfaces & Tactile Motion ==================== */
+    .tds-card {
+      background: var(--tds-surface);
+      border: var(--tds-card-border);
+      border-radius: 22px;
+      transition: transform 0.11s cubic-bezier(0.2, 0, 0, 1), background-color 0.16s ease;
+    }
+
+    .tds-pill {
+      background: var(--tds-surface);
+      border: var(--tds-pill-border);
+      border-radius: 9999px;
+      transition: transform 0.11s cubic-bezier(0.2, 0, 0, 1), background-color 0.16s ease;
+    }
+
+    .tds-cta {
+      background: var(--tds-brand);
+      color: var(--tds-on-brand);
+      border-radius: 16px;
+      min-height: 52px;
+      transition: transform 0.11s cubic-bezier(0.2, 0, 0, 1), background-color 0.12s ease;
+    }
+    .tds-cta:active {
+      background: var(--tds-brand-pressed);
+      transform: scale(0.98);
+    }
+
+    .tds-cta-weak {
+      background: var(--tds-chip);
+      color: var(--tds-ink-secondary);
+      border-radius: 16px;
+      min-height: 52px;
+      transition: transform 0.11s cubic-bezier(0.2, 0, 0, 1), opacity 0.12s ease;
+    }
+    .tds-cta-weak:active {
+      transform: scale(0.98);
+      opacity: 0.88;
+    }
+
+    .tds-press {
+      transition: transform 0.11s cubic-bezier(0.2, 0, 0, 1), background-color 0.15s ease;
+    }
+    .tds-press:active {
+      transform: scale(0.98);
+    }
+
+    @keyframes sheetSlideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .tds-sheet-anim {
+      animation: sheetSlideUp 0.22s cubic-bezier(0.2, 0, 0, 1);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 md:p-6">
+  <div class="max-w-6xl mx-auto space-y-5">
+
+    <!-- Top Inspector Toolbar -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-sm font-bold text-[var(--foreground)]">토스 프론트 1세대 · 커스텀 런처 와이어프레임</span>
+          <span class="text-xs px-2.5 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-mono">7" · 800×1280 (세로 고정)</span>
+          <span class="text-xs px-2.5 py-0.5 rounded-full font-semibold" style="background: #E8F3FF; color: #1B64DA;">TDS · Pretendard + Tossface</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] mt-1">
+          인터랙티브 프로토타입 — 탭을 전환하거나 조명을 눌러보고, 홈 어시스턴트 로그인 시트와 라이트/다크 모드를 확인해 보세요.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <!-- Fidelity / Theme Switcher -->
+        <div class="flex items-center rounded-xl border border-[var(--border)] p-0.5 bg-[var(--background)]">
+          <button onclick="setStyleMode('tds-blueprint')" id="mode-blueprint" class="px-2.5 py-1.5 rounded-lg font-semibold transition">와이어프레임</button>
+          <button onclick="setStyleMode('tds-light')" id="mode-light" class="px-2.5 py-1.5 rounded-lg font-semibold transition">TDS 라이트</button>
+          <button onclick="setStyleMode('tds-dark')" id="mode-dark" class="px-2.5 py-1.5 rounded-lg font-semibold transition">TDS 다크</button>
+        </div>
+
+        <!-- HA Connection State Simulator -->
+        <button onclick="toggleHaConnection()" id="ha-sim-btn" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold hover:opacity-90 transition">
+          HA 상태: 연결됨
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Layout: Simulated Device + Annotations -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left: Simulated Toss Front 1st Gen Hardware Frame (5:8 Portrait, 420x672 scaled from 800x1280) -->
+      <div class="lg:col-span-7 flex flex-col items-center">
+        <div class="p-3.5 rounded-[36px] bg-[#181A1F] shadow-2xl border border-white/10">
+          <!-- Top Bezel Camera / NFC Hint -->
+          <div class="flex items-center justify-center gap-2 pb-2.5 pt-0.5">
+            <span class="w-2 h-2 rounded-full bg-[#2C303A]"></span>
+            <span class="text-[11px] font-mono tracking-wider text-[#6B7684] uppercase">Toss Front · 800×1280</span>
+          </div>
+
+          <!-- 5:8 Viewport (420px x 672px = exact 5:8 ratio of 800x1280) -->
+          <div id="device-screen" class="tds-light relative w-[380px] sm:w-[420px] h-[608px] sm:h-[672px] rounded-[22px] overflow-hidden flex flex-col select-none" style="background: var(--tds-canvas); color: var(--tds-ink-primary);">
+
+            <!-- 1. Launcher Top Status Bar (Always visible) -->
+            <header class="px-5 pt-4 pb-3 flex items-center justify-between shrink-0">
+              <div class="flex items-baseline gap-2">
+                <span class="tds-t1 tds-tnum">12:15</span>
+                <span class="tds-t7" style="color: var(--tds-ink-muted);">12월 17일 (목)</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <!-- HA Status Pill -->
+                <button onclick="switchTab('settings')" id="header-ha-pill" class="tds-pill tds-press px-3 py-1.5 text-xs font-semibold flex items-center gap-1.5">
+                  <span id="header-ha-dot" class="w-2 h-2 rounded-full" style="background: var(--tds-green);"></span>
+                  <span id="header-ha-text" style="color: var(--tds-ink-secondary);">HA 연결됨</span>
+                </button>
+                <!-- Indoor climate summary pill -->
+                <div class="tds-pill px-3 py-1.5 text-xs font-semibold tds-tnum" style="color: var(--tds-ink-secondary);">
+                  22.4°C
+                </div>
+              </div>
+            </header>
+
+            <!-- 2. Main Tab Content Scroll Area -->
+            <main class="flex-1 overflow-y-auto no-scrollbar px-4 pb-5 space-y-6">
+
+              <!-- ==================== TAB 1: HOME (홈) ==================== -->
+              <section id="tab-home" class="space-y-6">
+
+                <!-- SECTION A: Home Assistant Controls -->
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between px-1">
+                    <div class="flex items-center gap-2">
+                      <h2 class="tds-t5">디바이스 제어</h2>
+                      <span id="ha-active-count" class="text-xs font-bold px-2.5 py-0.5 rounded-full" style="background: var(--tds-brand-soft); color: var(--tds-brand-soft-ink);">2개 켜짐</span>
+                    </div>
+                    <button onclick="openEntityNote()" class="tds-t7 font-semibold px-2 py-1 rounded-lg tds-press" style="color: var(--tds-ink-muted);">
+                      편집
+                    </button>
+                  </div>
+
+                  <!-- Connected State: 2x2 Bento Grid -->
+                  <div id="ha-grid-connected" class="grid grid-cols-2 gap-3">
+                    <!-- Card 1: Living Room Light -->
+                    <div onclick="toggleDevice('living')" id="dev-living" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
+                      <div class="flex items-start justify-between">
+                        <div id="icon-living" class="w-11 h-11 rounded-[14px] flex items-center justify-center transition-colors" style="background: var(--tds-brand-soft); color: var(--tds-brand);">
+                          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                          </svg>
+                        </div>
+                        <span id="badge-living" aria-label="켜짐" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors" style="background: var(--tds-brand); color: var(--tds-on-brand);">
+                          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v8m5.657-4.657a8 8 0 11-11.314 0"/>
+                          </svg>
+                        </span>
+                      </div>
+                      <div class="mt-3.5">
+                        <div class="tds-t6 font-bold">거실 조명</div>
+                        <div id="sub-living" class="tds-t7 tds-tnum mt-0.5" style="color: var(--tds-ink-muted);">밝기 80%</div>
+                      </div>
+                    </div>
+
+                    <!-- Card 2: Desk Lamp -->
+                    <div onclick="toggleDevice('desk')" id="dev-desk" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
+                      <div class="flex items-start justify-between">
+                        <div id="icon-desk" class="w-11 h-11 rounded-[14px] flex items-center justify-center transition-colors" style="background: var(--tds-brand-soft); color: var(--tds-brand);">
+                          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364 6.364l-1.414-1.414M7.05 7.05L5.636 5.636m12.728 0l-1.414 1.414M7.05 16.95l-1.414 1.414M12 8a4 4 0 100 8 4 4 0 000-8z"/>
+                          </svg>
+                        </div>
+                        <span id="badge-desk" aria-label="켜짐" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors" style="background: var(--tds-brand); color: var(--tds-on-brand);">
+                          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v8m5.657-4.657a8 8 0 11-11.314 0"/>
+                          </svg>
+                        </span>
+                      </div>
+                      <div class="mt-3.5">
+                        <div class="tds-t6 font-bold">책상 조명</div>
+                        <div id="sub-desk" class="tds-t7 tds-tnum mt-0.5" style="color: var(--tds-ink-muted);">전구색 · 60%</div>
+                      </div>
+                    </div>
+
+                    <!-- Card 3: Bedroom Light (Off) -->
+                    <div onclick="toggleDevice('bedroom')" id="dev-bedroom" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
+                      <div class="flex items-start justify-between">
+                        <div id="icon-bedroom" class="w-11 h-11 rounded-[14px] flex items-center justify-center transition-colors" style="background: var(--tds-chip); color: var(--tds-ink-muted);">
+                          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+                          </svg>
+                        </div>
+                        <span id="badge-bedroom" aria-label="꺼짐" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors" style="background: var(--tds-chip); color: var(--tds-ink-muted);">
+                          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v8m5.657-4.657a8 8 0 11-11.314 0"/>
+                          </svg>
+                        </span>
+                      </div>
+                      <div class="mt-3.5">
+                        <div class="tds-t6 font-bold">안방 조명</div>
+                        <div id="sub-bedroom" class="tds-t7 mt-0.5" style="color: var(--tds-ink-muted);">꺼짐</div>
+                      </div>
+                    </div>
+
+                    <!-- Card 4: AC / Climate -->
+                    <div onclick="toggleDevice('ac')" id="dev-ac" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
+                      <div class="flex items-start justify-between">
+                        <div id="icon-ac" class="w-11 h-11 rounded-[14px] flex items-center justify-center transition-colors" style="background: var(--tds-chip); color: var(--tds-ink-muted);">
+                          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/>
+                          </svg>
+                        </div>
+                        <span id="badge-ac" aria-label="대기" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors" style="background: var(--tds-chip); color: var(--tds-ink-muted);">
+                          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v8m5.657-4.657a8 8 0 11-11.314 0"/>
+                          </svg>
+                        </span>
+                      </div>
+                      <div class="mt-3.5">
+                        <div class="tds-t6 font-bold">에어컨</div>
+                        <div id="sub-ac" class="tds-t7 tds-tnum mt-0.5" style="color: var(--tds-ink-muted);">희망 24°C</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Disconnected Empty State (Hidden when connected) -->
+                  <div id="ha-grid-disconnected" class="hidden tds-card p-5 space-y-4">
+                    <div class="flex items-center gap-3.5">
+                      <div class="w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0" style="background: var(--tds-brand-soft);">
+                        <span class="tds-emoji text-2xl">🏠</span>
+                      </div>
+                      <div>
+                        <div class="tds-t6 font-bold">홈 어시스턴트 연결하기</div>
+                        <div class="tds-t7 mt-0.5" style="color: var(--tds-ink-muted);">로그인하면 홈 화면에서 조명, 스위치, 냉난방 기기를 바로 제어할 수 있어요.</div>
+                      </div>
+                    </div>
+                    <button onclick="switchTab('settings'); openHaModal();" class="tds-cta w-full tds-t6 font-bold">
+                      설정에서 연결하기
+                    </button>
+                  </div>
+                </div>
+
+                <!-- SECTION B: Public Transportation Arrival Times -->
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between px-1">
+                    <h2 class="tds-t5">대중교통 도착 정보</h2>
+                    <button onclick="refreshTransit()" class="tds-pill tds-press flex items-center gap-1 text-xs font-semibold px-3 py-1.5" style="color: var(--tds-ink-secondary);">
+                      <span id="transit-updated">12초 전 업데이트</span>
+                      <span>↻</span>
+                    </button>
+                  </div>
+
+                  <!-- Transit Card 1: Subway Station -->
+                  <div class="tds-card p-4 space-y-3.5">
+                    <div class="flex items-center justify-between">
+                      <div class="flex items-center gap-2.5">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-extrabold text-white" style="background: var(--tds-green);">2호선</span>
+                        <div>
+                          <div class="tds-t6 font-bold leading-snug">강남역</div>
+                          <div class="tds-t7" style="color: var(--tds-ink-muted);">역삼 방면 · 내선순환</div>
+                        </div>
+                      </div>
+                      <span class="text-xs font-semibold px-2.5 py-1 rounded-[8px]" style="background: var(--tds-surface-subtle); color: var(--tds-ink-muted);">지하철</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2.5">
+                      <div class="px-3.5 py-3 rounded-[16px] flex items-center justify-between" style="background: var(--tds-surface-subtle);">
+                        <span class="tds-t7 font-semibold" style="color: var(--tds-ink-secondary);">이번 열차</span>
+                        <span id="sub-t1" class="tds-t5 tds-tnum font-extrabold" style="color: var(--tds-red);">2분</span>
+                      </div>
+                      <div class="px-3.5 py-3 rounded-[16px] flex items-center justify-between" style="background: var(--tds-surface-subtle);">
+                        <span class="tds-t7 font-semibold" style="color: var(--tds-ink-secondary);">다음 열차</span>
+                        <span id="sub-t2" class="tds-t5 tds-tnum font-bold">7분</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Transit Card 2: Bus Stop (Multiple Pinned Routes) -->
+                  <div class="tds-card p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                      <div>
+                        <div class="tds-t6 font-bold leading-snug">강남역 중앙차로</div>
+                        <div class="tds-t7 mt-0.5 tds-tnum" style="color: var(--tds-ink-muted);">정류장 22-009 · 신논현 방면</div>
+                      </div>
+                      <span class="text-xs font-semibold px-2.5 py-1 rounded-[8px]" style="background: var(--tds-surface-subtle); color: var(--tds-ink-muted);">버스</span>
+                    </div>
+
+                    <div class="divide-y" style="border-color: var(--tds-divider);">
+                      <!-- Bus Row 1 -->
+                      <div class="py-3 first:pt-1 flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                          <span class="w-12 text-center py-1 rounded-[8px] text-xs font-extrabold text-white tds-tnum" style="background: #3182F6;">146</span>
+                          <div>
+                            <div class="tds-t7 font-semibold" style="color: var(--tds-ink-secondary);">2정거장 전</div>
+                            <div class="text-xs tds-tnum" style="color: var(--tds-ink-muted);">다음 11분 뒤</div>
+                          </div>
+                        </div>
+                        <div class="text-right">
+                          <div id="bus1-t1" class="tds-t5 tds-tnum font-extrabold" style="color: var(--tds-brand);">3분</div>
+                          <div class="text-xs font-semibold" style="color: var(--tds-green);">여유</div>
+                        </div>
+                      </div>
+
+                      <!-- Bus Row 2 -->
+                      <div class="pt-3 flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                          <span class="w-12 text-center py-1 rounded-[8px] text-xs font-extrabold text-white tds-tnum" style="background: #F04452;">9404</span>
+                          <div>
+                            <div class="tds-t7 font-semibold" style="color: var(--tds-ink-secondary);">1정거장 전</div>
+                            <div class="text-xs tds-tnum" style="color: var(--tds-ink-muted);">다음 18분 뒤</div>
+                          </div>
+                        </div>
+                        <div class="text-right">
+                          <div id="bus2-t1" class="tds-t5 tds-tnum font-extrabold" style="color: var(--tds-red);">곧 도착</div>
+                          <div class="text-xs font-medium tds-tnum" style="color: var(--tds-ink-muted);">12석 남음</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- ==================== TAB 2: AUTOMATION (자동화 · 추후 지원) ==================== -->
+              <section id="tab-automation" class="hidden pt-4">
+                <div class="tds-card p-6 text-center space-y-5">
+                  <div class="w-16 h-16 rounded-[20px] mx-auto flex items-center justify-center" style="background: var(--tds-brand-soft);">
+                    <span class="tds-emoji text-3xl">⚡</span>
+                  </div>
+                  <div class="space-y-2">
+                    <span class="inline-block text-xs font-bold px-3 py-1 rounded-full" style="background: var(--tds-chip); color: var(--tds-ink-secondary);">파일럿 이후 지원 예정</span>
+                    <h2 class="tds-t4">자동화 기능을 준비하고 있어요</h2>
+                    <p class="tds-t7 max-w-[270px] mx-auto" style="color: var(--tds-ink-muted);">
+                      토스 프론트에서 홈 어시스턴트 루틴과 출근길 교통 브리핑을 자동으로 실행할 수 있게 될 거예요.
+                    </p>
+                  </div>
+
+                  <!-- Planned roadmap preview cards -->
+                  <div class="text-left space-y-2.5 pt-1">
+                    <div class="p-3.5 rounded-[16px] flex items-center justify-between" style="background: var(--tds-surface-subtle);">
+                      <div class="flex items-center gap-3">
+                        <span class="tds-emoji text-xl">🚪</span>
+                        <div>
+                          <div class="tds-t7 font-bold">외출 모드</div>
+                          <div class="text-xs" style="color: var(--tds-ink-muted);">모든 조명 끄고 146번 버스 확인</div>
+                        </div>
+                      </div>
+                      <span class="text-xs font-semibold px-2 py-0.5 rounded-full" style="background: var(--tds-chip); color: var(--tds-ink-muted);">예정</span>
+                    </div>
+                    <div class="p-3.5 rounded-[16px] flex items-center justify-between" style="background: var(--tds-surface-subtle);">
+                      <div class="flex items-center gap-3">
+                        <span class="tds-emoji text-xl">🌙</span>
+                        <div>
+                          <div class="tds-t7 font-bold">야간 화면 어둡게</div>
+                          <div class="text-xs tds-tnum" style="color: var(--tds-ink-muted);">밤 10시에 다크 모드로 자동 전환</div>
+                        </div>
+                      </div>
+                      <span class="text-xs font-semibold px-2 py-0.5 rounded-full" style="background: var(--tds-chip); color: var(--tds-ink-muted);">예정</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- ==================== TAB 3: SETTINGS (설정) ==================== -->
+              <section id="tab-settings" class="hidden space-y-4">
+                <h2 class="tds-t3 px-1">설정</h2>
+
+                <!-- Group 1: Home Assistant Integration -->
+                <div class="tds-card p-5 space-y-4">
+                  <div class="text-xs font-bold tracking-wide" style="color: var(--tds-ink-muted);">홈 어시스턴트</div>
+
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                      <div class="w-11 h-11 rounded-[14px] flex items-center justify-center shrink-0" style="background: var(--tds-brand-soft);">
+                        <span class="tds-emoji text-xl">🏠</span>
+                      </div>
+                      <div>
+                        <div id="settings-ha-title" class="tds-t6 font-bold">우리 집 연결됨</div>
+                        <div id="settings-ha-url" class="text-xs font-mono mt-0.5" style="color: var(--tds-ink-muted);">http://homeassistant.local:8123</div>
+                      </div>
+                    </div>
+                    <span id="settings-ha-badge" class="text-xs font-bold px-2.5 py-1 rounded-full shrink-0" style="background: var(--tds-brand-soft); color: var(--tds-brand-soft-ink);">연결됨</span>
+                  </div>
+
+                  <!-- Primary CTA requested by user -->
+                  <button onclick="openHaModal()" id="settings-ha-btn" class="tds-cta w-full tds-t6 font-bold">
+                    홈 어시스턴트 다시 연결하기
+                  </button>
+
+                  <div id="settings-ha-extra" class="pt-1 flex items-center justify-between tds-t7" style="color: var(--tds-ink-secondary);">
+                    <span>홈 화면 고정 기기</span>
+                    <span class="font-bold tds-tnum" style="color: var(--tds-ink-primary);">4개 선택됨 ›</span>
+                  </div>
+                </div>
+
+                <!-- Group 2: Transit Config -->
+                <div class="tds-card p-5 space-y-1">
+                  <div class="text-xs font-bold tracking-wide pb-2" style="color: var(--tds-ink-muted);">대중교통</div>
+
+                  <div class="py-2.5 flex items-center justify-between tds-press cursor-pointer">
+                    <div>
+                      <div class="tds-t6 font-bold">즐겨찾는 역 · 정류장</div>
+                      <div class="tds-t7 mt-0.5" style="color: var(--tds-ink-muted);">강남역 (2호선), 22-009 정류장</div>
+                    </div>
+                    <span class="tds-t7 font-bold shrink-0" style="color: var(--tds-brand);">관리 ›</span>
+                  </div>
+
+                  <div class="py-2.5 flex items-center justify-between border-t tds-press cursor-pointer" style="border-color: var(--tds-divider);">
+                    <div class="tds-t6 font-bold">자동 새로고침 주기</div>
+                    <span class="tds-t7 tds-tnum font-semibold" style="color: var(--tds-ink-muted);">30초마다 ›</span>
+                  </div>
+                </div>
+
+                <!-- Group 3: Launcher System -->
+                <div class="tds-card p-5 space-y-1">
+                  <div class="text-xs font-bold tracking-wide pb-2" style="color: var(--tds-ink-muted);">런처 및 화면</div>
+
+                  <div class="py-2.5 flex items-center justify-between tds-press cursor-pointer">
+                    <div class="tds-t6 font-bold">화면 테마</div>
+                    <span id="settings-theme-label" class="tds-t7 font-semibold" style="color: var(--tds-ink-muted);">TDS 라이트 ›</span>
+                  </div>
+
+                  <div class="py-2.5 flex items-center justify-between border-t tds-press cursor-pointer" style="border-color: var(--tds-divider);">
+                    <div class="tds-t6 font-bold">안드로이드 시스템 설정 열기</div>
+                    <span class="tds-t7 font-semibold" style="color: var(--tds-ink-muted);">↗</span>
+                  </div>
+                </div>
+              </section>
+
+            </main>
+
+            <!-- 3. Persistent TDS Bottom Navigation Bar (64-68dp target, 22dp top radius) -->
+            <nav class="shrink-0 px-4 pt-2.5 pb-3.5 rounded-t-[22px] grid grid-cols-3 gap-2" style="background: var(--tds-nav); border-top: var(--tds-nav-border);">
+              <button onclick="switchTab('home')" id="nav-home" class="py-1.5 rounded-xl flex flex-col items-center gap-1 tds-press">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l9-9 9 9M5 10v10a1 1 0 001 1h12a1 1 0 001-1V10"/>
+                </svg>
+                <span class="text-xs font-bold">홈</span>
+              </button>
+
+              <button onclick="switchTab('automation')" id="nav-automation" class="py-1.5 rounded-xl flex flex-col items-center gap-1 tds-press" style="color: var(--tds-ink-muted);">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                </svg>
+                <span class="text-xs font-semibold">자동화</span>
+              </button>
+
+              <button onclick="switchTab('settings')" id="nav-settings" class="py-1.5 rounded-xl flex flex-col items-center gap-1 tds-press" style="color: var(--tds-ink-muted);">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+                <span class="text-xs font-semibold">설정</span>
+              </button>
+            </nav>
+
+            <!-- ==================== OVERLAY: HA LOGIN FLOW BOTTOM SHEET (24dp top radius) ==================== -->
+            <div id="ha-login-modal" class="hidden absolute inset-0 z-30 flex flex-col justify-end" style="background: var(--tds-scrim);">
+              <div class="tds-sheet-anim rounded-t-[24px] p-5 space-y-4 shadow-2xl" style="background: var(--tds-surface-elevated); color: var(--tds-ink-primary);">
+                <!-- Drag Handle (40x5dp) -->
+                <div class="w-10 h-[5px] rounded-full mx-auto" style="background: var(--tds-chip);"></div>
+
+                <div class="flex items-start justify-between">
+                  <div>
+                    <div class="text-xs font-bold" style="color: var(--tds-brand);" id="ha-step-label">1 / 2단계 · 서버 주소</div>
+                    <h3 class="tds-t4 mt-0.5" id="ha-step-title">홈 어시스턴트 연결하기</h3>
+                  </div>
+                  <button onclick="closeHaModal()" class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold tds-press" style="background: var(--tds-chip); color: var(--tds-ink-secondary);">✕</button>
+                </div>
+
+                <!-- Step 1: Server Discovery & URL Input -->
+                <div id="ha-step-1" class="space-y-3.5">
+                  <div class="tds-t7" style="color: var(--tds-ink-muted);">로컬 네트워크에서 찾은 서버 (mDNS)</div>
+                  <button onclick="selectDiscoveredHa()" class="w-full p-3.5 rounded-[16px] flex items-center justify-between text-left tds-press" style="background: var(--tds-surface-subtle); border: 1.5px solid var(--tds-brand);">
+                    <div>
+                      <div class="tds-t6 font-bold">Home Assistant</div>
+                      <div class="text-xs font-mono mt-0.5" style="color: var(--tds-ink-muted);">http://homeassistant.local:8123</div>
+                    </div>
+                    <span class="text-xs font-bold px-2.5 py-1 rounded-full" style="background: var(--tds-brand-soft); color: var(--tds-brand-soft-ink);">감지됨</span>
+                  </button>
+
+                  <div class="space-y-1.5">
+                    <label class="tds-t7 font-semibold block" style="color: var(--tds-ink-secondary);">또는 서버 주소 직접 입력</label>
+                    <input id="ha-url-input" type="text" value="http://homeassistant.local:8123" class="w-full px-3.5 py-3 rounded-[12px] text-sm font-mono outline-none" style="background: var(--tds-surface-subtle); color: var(--tds-ink-primary); border: 1px solid var(--tds-divider);" />
+                  </div>
+
+                  <button onclick="goHaStep2()" class="tds-cta w-full tds-t6 font-bold">
+                    OAuth 로그인 계속하기
+                  </button>
+                </div>
+
+                <!-- Step 2: Native HA OAuth2 Authorize View -->
+                <div id="ha-step-2" class="hidden space-y-3.5">
+                  <div class="p-3.5 rounded-[16px] space-y-2.5" style="background: var(--tds-surface-subtle); border: 1px solid var(--tds-divider);">
+                    <div class="flex items-center justify-between text-xs pb-2 border-b" style="border-color: var(--tds-divider); color: var(--tds-ink-muted);">
+                      <span class="font-mono">🔒 /auth/authorize (Custom Tab / WebView)</span>
+                    </div>
+                    <div class="tds-t7 font-semibold">"토스 프론트 런처"에 홈 어시스턴트 접근 권한을 허용할까요?</div>
+                    <input type="text" value="lg" placeholder="아이디" class="w-full px-3.5 py-2.5 rounded-[12px] text-sm outline-none" style="background: var(--tds-surface); color: var(--tds-ink-primary); border: 1px solid var(--tds-divider);" />
+                    <input type="password" value="••••••••••••" placeholder="비밀번호" class="w-full px-3.5 py-2.5 rounded-[12px] text-sm outline-none" style="background: var(--tds-surface); color: var(--tds-ink-primary); border: 1px solid var(--tds-divider);" />
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="backHaStep1()" class="tds-cta-weak tds-t6 font-bold">
+                      이전
+                    </button>
+                    <button onclick="completeHaLogin()" class="tds-cta tds-t6 font-bold">
+                      승인하고 연결
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Design Specs & Wireframe Notes -->
+      <div class="lg:col-span-5 space-y-4">
+
+        <!-- Spec Card 1: TDS Token Mapping -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2.5">
+          <div class="text-xs font-bold tracking-wider text-[var(--muted-foreground)]">1. 적용된 TDS 디자인 토큰</div>
+          <ul class="text-xs space-y-2 text-[var(--foreground)] leading-relaxed">
+            <li><span class="font-bold">서체 스택:</span> 본문 <span class="font-mono">Pretendard Variable</span> + 이모지 <span class="font-mono">Tossface</span>, 시계·온도·도착시간은 고정폭 숫자(<span class="font-mono">tnum</span>) 적용.</li>
+            <li><span class="font-bold">라이트/다크 표면 계층:</span> 라이트 캔버스(<span class="font-mono">#F2F4F6</span>) 위 무테두리 흰색 카드(<span class="font-mono">#FFFFFF</span>), 다크 캔버스(<span class="font-mono">#101013</span>) → 카드(<span class="font-mono">#17171C</span>) → 시트(<span class="font-mono">#202027</span>).</li>
+            <li><span class="font-bold">라운드 & 여백:</span> 카드 <span class="font-mono">22dp</span>, 바텀시트 상단 <span class="font-mono">24dp</span>, 주요 CTA 버튼 <span class="font-mono">16dp</span> (높이 <span class="font-mono">52–54dp</span>), 4dp 그리드.</li>
+            <li><span class="font-bold">터치 피드백:</span> 카드 및 버튼 탭 시 <span class="font-mono">0.98</span> 축소 모션 + 토스 블루(<span class="font-mono">#3182F6 → #2272EB</span>) 프레스 상태.</li>
+          </ul>
+        </div>
+
+        <!-- Spec Card 2: Screen Architecture -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2.5">
+          <div class="text-xs font-bold tracking-wider text-[var(--muted-foreground)]">2. 탭 및 플로우 구성</div>
+          <div class="space-y-2 text-xs leading-relaxed">
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div class="font-bold">홈 탭 (2개 섹션)</div>
+              <p class="text-[var(--muted-foreground)] mt-0.5">
+                상단: 홈 어시스턴트 2열 벤토 그리드(탭으로 토글, 미연결 시 온보딩 카드 표시).<br/>
+                하단: 지하철·버스 정류장별 실시간 도착 정보 카드(임박 <span class="font-mono">#F04452</span> 강조).
+              </p>
+            </div>
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div class="font-bold">자동화 탭 (파일럿 이후 예정)</div>
+              <p class="text-[var(--muted-foreground)] mt-0.5">
+                하단 내비게이션 구조를 유지하되, 파일럿 단계에서는 TDS 스타일의 준비 중 화면과 예정 루틴을 안내해요.
+              </p>
+            </div>
+            <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div class="font-bold">설정 → 홈 어시스턴트 OAuth2 연결</div>
+              <p class="text-[var(--muted-foreground)] mt-0.5">
+                <span class="font-semibold text-[var(--foreground)]">홈 어시스턴트 연결하기</span> 버튼으로 2단계 바텀시트(mDNS 검색/URL 입력 → <span class="font-mono">/auth/authorize</span>)를 시작해요.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Spec Card 3: Quick Jump Triggers -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2.5">
+          <div class="text-xs font-bold tracking-wider text-[var(--muted-foreground)]">프로토타입 바로 이동</div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <button onclick="switchTab('home')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 홈 탭</button>
+            <button onclick="switchTab('automation')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 자동화 (예정)</button>
+            <button onclick="switchTab('settings')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 설정 탭</button>
+            <button onclick="switchTab('settings'); openHaModal();" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ HA 로그인 시트</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      tab: 'home',
+      styleMode: 'tds-light',
+      haConnected: true,
+      devices: {
+        living: { on: true, onSub: '밝기 80%', offSub: '꺼짐', onBadge: '켜짐', offBadge: '꺼짐' },
+        desk: { on: true, onSub: '전구색 · 60%', offSub: '꺼짐', onBadge: '켜짐', offBadge: '꺼짐' },
+        bedroom: { on: false, onSub: '밝기 50%', offSub: '꺼짐', onBadge: '켜짐', offBadge: '꺼짐' },
+        ac: { on: false, onSub: '냉방 · 24°C', offSub: '희망 24°C', onBadge: '냉방', offBadge: '대기' }
+      }
+    };
+
+    const modeLabels = {
+      'tds-blueprint': '와이어프레임 ›',
+      'tds-light': 'TDS 라이트 ›',
+      'tds-dark': 'TDS 다크 ›'
+    };
+
+    function setStyleMode(mode) {
+      state.styleMode = mode;
+      const screen = document.getElementById('device-screen');
+      screen.classList.remove('tds-light', 'tds-dark', 'tds-blueprint');
+      screen.classList.add(mode);
+
+      ['blueprint', 'light', 'dark'].forEach(key => {
+        const btn = document.getElementById('mode-' + key);
+        const active = mode === 'tds-' + key;
+        btn.style.background = active ? '#3182F6' : 'transparent';
+        btn.style.color = active ? '#FFFFFF' : 'var(--muted-foreground)';
+      });
+
+      const themeLabel = document.getElementById('settings-theme-label');
+      if (themeLabel) themeLabel.textContent = modeLabels[mode] || 'TDS 라이트 ›';
+    }
+
+    function switchTab(tab) {
+      state.tab = tab;
+      ['home', 'automation', 'settings'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+        const nav = document.getElementById('nav-' + t);
+        const isActive = t === tab;
+        nav.style.color = isActive ? 'var(--tds-brand)' : 'var(--tds-ink-muted)';
+        const label = nav.querySelector('span');
+        if (label) {
+          label.classList.toggle('font-bold', isActive);
+          label.classList.toggle('font-semibold', !isActive);
+        }
+      });
+    }
+
+    function toggleDevice(id) {
+      if (!state.haConnected) return;
+      const d = state.devices[id];
+      d.on = !d.on;
+      renderDevices();
+    }
+
+    function renderDevices() {
+      let activeCount = 0;
+      Object.entries(state.devices).forEach(([id, d]) => {
+        if (d.on) activeCount++;
+        const icon = document.getElementById('icon-' + id);
+        const badge = document.getElementById('badge-' + id);
+        const sub = document.getElementById('sub-' + id);
+
+        icon.style.background = d.on ? 'var(--tds-brand-soft)' : 'var(--tds-chip)';
+        icon.style.color = d.on ? 'var(--tds-brand)' : 'var(--tds-ink-muted)';
+        badge.style.background = d.on ? 'var(--tds-brand)' : 'var(--tds-chip)';
+        badge.style.color = d.on ? 'var(--tds-on-brand)' : 'var(--tds-ink-muted)';
+        badge.setAttribute('aria-label', d.on ? d.onBadge : d.offBadge);
+        sub.textContent = d.on ? d.onSub : d.offSub;
+      });
+
+      const countEl = document.getElementById('ha-active-count');
+      if (state.haConnected) {
+        countEl.textContent = activeCount > 0 ? (activeCount + '개 켜짐') : '모두 꺼짐';
+        countEl.style.background = activeCount > 0 ? 'var(--tds-brand-soft)' : 'var(--tds-chip)';
+        countEl.style.color = activeCount > 0 ? 'var(--tds-brand-soft-ink)' : 'var(--tds-ink-muted)';
+      } else {
+        countEl.textContent = '미연결';
+        countEl.style.background = 'var(--tds-orange-soft)';
+        countEl.style.color = 'var(--tds-orange)';
+      }
+    }
+
+    function toggleHaConnection(forceState) {
+      state.haConnected = typeof forceState === 'boolean' ? forceState : !state.haConnected;
+
+      document.getElementById('ha-grid-connected').classList.toggle('hidden', !state.haConnected);
+      document.getElementById('ha-grid-disconnected').classList.toggle('hidden', state.haConnected);
+      document.getElementById('ha-sim-btn').textContent = 'HA 상태: ' + (state.haConnected ? '연결됨' : '연결 안 됨');
+
+      const dot = document.getElementById('header-ha-dot');
+      const text = document.getElementById('header-ha-text');
+      dot.style.background = state.haConnected ? 'var(--tds-green)' : 'var(--tds-orange)';
+      text.textContent = state.haConnected ? 'HA 연결됨' : '연결 안 됨';
+
+      // Settings tab state
+      document.getElementById('settings-ha-title').textContent = state.haConnected ? '우리 집 연결됨' : '연결되지 않음';
+      document.getElementById('settings-ha-url').textContent = state.haConnected ? 'http://homeassistant.local:8123' : '로컬 서버 또는 Nabu Casa 주소를 연결해 주세요';
+      const badge = document.getElementById('settings-ha-badge');
+      badge.textContent = state.haConnected ? '연결됨' : '미연결';
+      badge.style.background = state.haConnected ? 'var(--tds-brand-soft)' : 'var(--tds-orange-soft)';
+      badge.style.color = state.haConnected ? 'var(--tds-brand-soft-ink)' : 'var(--tds-orange)';
+      document.getElementById('settings-ha-btn').textContent = state.haConnected ? '홈 어시스턴트 다시 연결하기' : '홈 어시스턴트 연결하기';
+      document.getElementById('settings-ha-extra').classList.toggle('hidden', !state.haConnected);
+
+      renderDevices();
+    }
+
+    function refreshTransit() {
+      document.getElementById('transit-updated').textContent = '방금 업데이트';
+    }
+
+    function openEntityNote() {
+      switchTab('settings');
+    }
+
+    function openHaModal() {
+      backHaStep1();
+      document.getElementById('ha-login-modal').classList.remove('hidden');
+    }
+
+    function closeHaModal() {
+      document.getElementById('ha-login-modal').classList.add('hidden');
+    }
+
+    function selectDiscoveredHa() {
+      document.getElementById('ha-url-input').value = 'http://homeassistant.local:8123';
+    }
+
+    function goHaStep2() {
+      document.getElementById('ha-step-1').classList.add('hidden');
+      document.getElementById('ha-step-2').classList.remove('hidden');
+      document.getElementById('ha-step-label').textContent = '2 / 2단계 · OAuth2 로그인';
+      document.getElementById('ha-step-title').textContent = '홈 어시스턴트 권한 승인';
+    }
+
+    function backHaStep1() {
+      document.getElementById('ha-step-2').classList.add('hidden');
+      document.getElementById('ha-step-1').classList.remove('hidden');
+      document.getElementById('ha-step-label').textContent = '1 / 2단계 · 서버 주소';
+      document.getElementById('ha-step-title').textContent = '홈 어시스턴트 연결하기';
+    }
+
+    function completeHaLogin() {
+      closeHaModal();
+      toggleHaConnection(true);
+      switchTab('home');
+    }
+
+    // Init
+    setStyleMode('tds-light');
+    switchTab('home');
+    renderDevices();
+  </script>
+</body>
+</html>
