@@ -196,6 +196,58 @@
     .tds-sheet-anim {
       animation: sheetSlideUp 0.22s cubic-bezier(0.2, 0, 0, 1);
     }
+
+    @keyframes pageSlideIn {
+      from { transform: translateX(24px); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .tds-page-anim {
+      animation: pageSlideIn 0.2s cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    /* TDS Countertop Touch Sliders */
+    .tds-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 12px;
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+    }
+    .tds-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 2.5px solid var(--tds-brand);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+    .tds-slider::-webkit-slider-thumb:active {
+      transform: scale(1.08);
+    }
+    .tds-slider::-moz-range-thumb {
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 2.5px solid var(--tds-brand);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+      cursor: pointer;
+    }
+    .tds-kelvin-slider {
+      background: linear-gradient(90deg, #FFB347 0%, #FFE4B5 35%, #FFFDF8 62%, #CFE6FF 100%);
+    }
+    .tds-kelvin-slider::-webkit-slider-thumb {
+      border-color: var(--tds-ink-primary);
+    }
+    .tds-kelvin-slider::-moz-range-thumb {
+      border-color: var(--tds-ink-primary);
+    }
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 md:p-6">
@@ -225,6 +277,11 @@
         <!-- HA Connection State Simulator -->
         <button onclick="toggleHaConnection()" id="ha-sim-btn" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold hover:opacity-90 transition">
           HA 상태: 연결됨
+        </button>
+
+        <!-- Pinned Devices Empty State Simulator -->
+        <button onclick="togglePinnedState()" id="pinned-sim-btn" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold hover:opacity-90 transition">
+          고정 기기: 4개
         </button>
       </div>
     </div>
@@ -284,61 +341,61 @@
                   <!-- Connected State: 2x2 Bento Grid -->
                   <div id="ha-grid-connected" class="grid grid-cols-2 gap-3">
                     <!-- Card 1: Living Room Light -->
-                    <div onclick="toggleDevice('living')" id="dev-living" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
+                    <div onclick="openLightDetail('living')" id="dev-living" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
                       <div class="flex items-start justify-between">
                         <div id="icon-living" class="w-11 h-11 rounded-[14px] flex items-center justify-center transition-colors" style="background: var(--tds-brand-soft); color: var(--tds-brand);">
                           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
                           </svg>
                         </div>
-                        <span id="badge-living" aria-label="켜짐" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors" style="background: var(--tds-brand); color: var(--tds-on-brand);">
+                        <button type="button" onclick="event.stopPropagation(); toggleDevice('living')" id="badge-living" aria-label="켜짐" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors tds-press" style="background: var(--tds-brand); color: var(--tds-on-brand);">
                           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v8m5.657-4.657a8 8 0 11-11.314 0"/>
                           </svg>
-                        </span>
+                        </button>
                       </div>
                       <div class="mt-3.5">
-                        <div class="tds-t6 font-bold">거실 조명</div>
+                        <div id="name-living" class="tds-t6 font-bold">거실 조명</div>
                         <div id="sub-living" class="tds-t7 tds-tnum mt-0.5" style="color: var(--tds-ink-muted);">밝기 80%</div>
                       </div>
                     </div>
 
                     <!-- Card 2: Desk Lamp -->
-                    <div onclick="toggleDevice('desk')" id="dev-desk" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
+                    <div onclick="openLightDetail('desk')" id="dev-desk" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
                       <div class="flex items-start justify-between">
                         <div id="icon-desk" class="w-11 h-11 rounded-[14px] flex items-center justify-center transition-colors" style="background: var(--tds-brand-soft); color: var(--tds-brand);">
                           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364 6.364l-1.414-1.414M7.05 7.05L5.636 5.636m12.728 0l-1.414 1.414M7.05 16.95l-1.414 1.414M12 8a4 4 0 100 8 4 4 0 000-8z"/>
                           </svg>
                         </div>
-                        <span id="badge-desk" aria-label="켜짐" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors" style="background: var(--tds-brand); color: var(--tds-on-brand);">
+                        <button type="button" onclick="event.stopPropagation(); toggleDevice('desk')" id="badge-desk" aria-label="켜짐" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors tds-press" style="background: var(--tds-brand); color: var(--tds-on-brand);">
                           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v8m5.657-4.657a8 8 0 11-11.314 0"/>
                           </svg>
-                        </span>
+                        </button>
                       </div>
                       <div class="mt-3.5">
-                        <div class="tds-t6 font-bold">책상 조명</div>
+                        <div id="name-desk" class="tds-t6 font-bold">책상 조명</div>
                         <div id="sub-desk" class="tds-t7 tds-tnum mt-0.5" style="color: var(--tds-ink-muted);">전구색 · 60%</div>
                       </div>
                     </div>
 
                     <!-- Card 3: Bedroom Light (Off) -->
-                    <div onclick="toggleDevice('bedroom')" id="dev-bedroom" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
+                    <div onclick="openLightDetail('bedroom')" id="dev-bedroom" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
                       <div class="flex items-start justify-between">
                         <div id="icon-bedroom" class="w-11 h-11 rounded-[14px] flex items-center justify-center transition-colors" style="background: var(--tds-chip); color: var(--tds-ink-muted);">
                           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
                           </svg>
                         </div>
-                        <span id="badge-bedroom" aria-label="꺼짐" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors" style="background: var(--tds-chip); color: var(--tds-ink-muted);">
+                        <button type="button" onclick="event.stopPropagation(); toggleDevice('bedroom')" id="badge-bedroom" aria-label="꺼짐" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors tds-press" style="background: var(--tds-chip); color: var(--tds-ink-muted);">
                           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v8m5.657-4.657a8 8 0 11-11.314 0"/>
                           </svg>
-                        </span>
+                        </button>
                       </div>
                       <div class="mt-3.5">
-                        <div class="tds-t6 font-bold">안방 조명</div>
+                        <div id="name-bedroom" class="tds-t6 font-bold">안방 조명</div>
                         <div id="sub-bedroom" class="tds-t7 mt-0.5" style="color: var(--tds-ink-muted);">꺼짐</div>
                       </div>
                     </div>
@@ -351,17 +408,35 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/>
                           </svg>
                         </div>
-                        <span id="badge-ac" aria-label="대기" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors" style="background: var(--tds-chip); color: var(--tds-ink-muted);">
+                        <button type="button" onclick="event.stopPropagation(); toggleDevice('ac')" id="badge-ac" aria-label="대기" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors tds-press" style="background: var(--tds-chip); color: var(--tds-ink-muted);">
                           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v8m5.657-4.657a8 8 0 11-11.314 0"/>
                           </svg>
-                        </span>
+                        </button>
                       </div>
                       <div class="mt-3.5">
                         <div class="tds-t6 font-bold">에어컨</div>
                         <div id="sub-ac" class="tds-t7 tds-tnum mt-0.5" style="color: var(--tds-ink-muted);">희망 24°C</div>
                       </div>
                     </div>
+                  </div>
+
+                  <!-- Connected but No Pinned Devices Empty State -->
+                  <div id="ha-grid-empty" class="hidden tds-card p-5 space-y-4">
+                    <div class="flex items-center gap-3.5">
+                      <div class="w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0" style="background: var(--tds-brand-soft); color: var(--tds-brand);">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+                        </svg>
+                      </div>
+                      <div>
+                        <div class="tds-t6 font-bold">고정된 디바이스가 없어요</div>
+                        <div class="tds-t7 mt-0.5" style="color: var(--tds-ink-muted);">자주 쓰는 조명이나 가전을 고정하면 홈 화면에서 바로 제어할 수 있어요.</div>
+                      </div>
+                    </div>
+                    <button onclick="openEntityNote()" class="tds-cta w-full tds-t6 font-bold">
+                      디바이스 고정하기
+                    </button>
                   </div>
 
                   <!-- Disconnected Empty State (Hidden when connected) -->
@@ -529,7 +604,7 @@
 
                   <div id="settings-ha-extra" class="pt-1 flex items-center justify-between tds-t7" style="color: var(--tds-ink-secondary);">
                     <span>홈 화면 고정 기기</span>
-                    <span class="font-bold tds-tnum" style="color: var(--tds-ink-primary);">4개 선택됨 ›</span>
+                    <span id="settings-pinned-count" class="font-bold tds-tnum" style="color: var(--tds-ink-primary);">4개 선택됨 ›</span>
                   </div>
                 </div>
 
@@ -593,6 +668,158 @@
                 <span class="text-xs font-semibold">설정</span>
               </button>
             </nav>
+
+            <!-- ==================== SCREEN OVERLAY: LIGHT DEVICE DETAIL PAGE ==================== -->
+            <div id="light-detail-page" class="hidden absolute inset-0 z-20 flex flex-col tds-page-anim" style="background: var(--tds-canvas); color: var(--tds-ink-primary);">
+              <!-- Detail Top App Bar -->
+              <header class="px-4 pt-4 pb-3 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2.5">
+                  <button onclick="closeLightDetail()" aria-label="뒤로 가기" class="w-10 h-10 rounded-full flex items-center justify-center tds-pill tds-press" style="color: var(--tds-ink-primary);">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/>
+                    </svg>
+                  </button>
+                  <div>
+                    <h2 id="ld-title" class="tds-t5 leading-tight">거실 조명</h2>
+                    <div id="ld-room" class="text-xs font-medium" style="color: var(--tds-ink-muted);">거실 · Home Assistant</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="openLightEdit()" aria-label="디바이스 편집" class="h-10 px-3 rounded-full flex items-center gap-1.5 tds-pill tds-press text-xs font-bold" style="color: var(--tds-ink-secondary);">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z"/>
+                    </svg>
+                    <span>편집</span>
+                  </button>
+                  <button type="button" onclick="toggleLightDetailPower()" id="ld-power-top" aria-label="전원 토글" class="w-10 h-10 rounded-full flex items-center justify-center tds-press transition-colors" style="background: var(--tds-brand); color: var(--tds-on-brand);">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v8m5.657-4.657a8 8 0 11-11.314 0"/>
+                    </svg>
+                  </button>
+                </div>
+              </header>
+
+              <!-- Detail Scroll Content -->
+              <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-4 space-y-3.5">
+                <!-- 1. Hero Brightness Card -->
+                <div class="tds-card p-5 space-y-4">
+                  <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3.5">
+                      <div id="ld-bulb-preview" class="w-14 h-14 rounded-[18px] flex items-center justify-center transition-all" style="background: var(--tds-brand-soft); color: var(--tds-brand);">
+                        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+                        </svg>
+                      </div>
+                      <div>
+                        <div class="tds-t7" style="color: var(--tds-ink-muted);">밝기</div>
+                        <div id="ld-brightness-val" class="tds-t1 tds-tnum leading-tight">80%</div>
+                      </div>
+                    </div>
+                    <span id="ld-status-pill" class="text-xs font-bold px-3 py-1 rounded-full" style="background: var(--tds-brand-soft); color: var(--tds-brand-soft-ink);">켜짐</span>
+                  </div>
+
+                  <!-- Brightness Range Slider -->
+                  <div class="space-y-2.5 pt-1">
+                    <input id="ld-brightness-slider" type="range" min="1" max="100" value="80" oninput="onLightBrightnessInput(this.value)" class="tds-slider" />
+                    <div class="grid grid-cols-4 gap-2 pt-1">
+                      <button type="button" onclick="setLightBrightnessPreset(25)" id="ld-bp-25" class="py-2 rounded-[12px] text-xs font-bold tds-tnum tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">25%</button>
+                      <button type="button" onclick="setLightBrightnessPreset(50)" id="ld-bp-50" class="py-2 rounded-[12px] text-xs font-bold tds-tnum tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">50%</button>
+                      <button type="button" onclick="setLightBrightnessPreset(75)" id="ld-bp-75" class="py-2 rounded-[12px] text-xs font-bold tds-tnum tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">75%</button>
+                      <button type="button" onclick="setLightBrightnessPreset(100)" id="ld-bp-100" class="py-2 rounded-[12px] text-xs font-bold tds-tnum tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">100%</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 2. Color Temperature Card -->
+                <div class="tds-card p-5 space-y-3.5">
+                  <div class="flex items-center justify-between">
+                    <span class="tds-t6 font-bold">색온도</span>
+                    <span id="ld-kelvin-val" class="tds-t7 tds-tnum font-bold" style="color: var(--tds-ink-secondary);">3,500K · 주백색</span>
+                  </div>
+
+                  <input id="ld-kelvin-slider" type="range" min="2700" max="6500" step="100" value="3500" oninput="onLightKelvinInput(this.value)" class="tds-slider tds-kelvin-slider" />
+
+                  <div class="grid grid-cols-3 gap-2 pt-0.5">
+                    <button type="button" onclick="setLightKelvinPreset(2700)" id="ld-kp-2700" class="py-2 rounded-[12px] text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">전구색</button>
+                    <button type="button" onclick="setLightKelvinPreset(4000)" id="ld-kp-4000" class="py-2 rounded-[12px] text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">주백색</button>
+                    <button type="button" onclick="setLightKelvinPreset(6500)" id="ld-kp-6500" class="py-2 rounded-[12px] text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">주광색</button>
+                  </div>
+                </div>
+
+                <!-- 3. Mood / Color Presets Card -->
+                <div class="tds-card p-5 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <span class="tds-t6 font-bold">분위기 색상</span>
+                    <span id="ld-color-label" class="tds-t7 font-semibold" style="color: var(--tds-ink-muted);">따뜻한 백색</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 pt-0.5">
+                    <button type="button" onclick="setLightColorPreset('#FFE4B5', '따뜻한 백색', 3000)" data-color="#FFE4B5" class="ld-swatch w-10 h-10 rounded-full tds-press border-2" style="background: #FFE4B5; border-color: var(--tds-divider);" aria-label="따뜻한 백색"></button>
+                    <button type="button" onclick="setLightColorPreset('#F4F8FF', '맑은 주광', 6000)" data-color="#F4F8FF" class="ld-swatch w-10 h-10 rounded-full tds-press border-2" style="background: #F4F8FF; border-color: var(--tds-divider);" aria-label="맑은 주광"></button>
+                    <button type="button" onclick="setLightColorPreset('#FFAD5A', '노을 앰버', 2700)" data-color="#FFAD5A" class="ld-swatch w-10 h-10 rounded-full tds-press border-2" style="background: #FFAD5A; border-color: transparent;" aria-label="노을 앰버"></button>
+                    <button type="button" onclick="setLightColorPreset('#FF768A', '코지 로즈', 2700)" data-color="#FF768A" class="ld-swatch w-10 h-10 rounded-full tds-press border-2" style="background: #FF768A; border-color: transparent;" aria-label="코지 로즈"></button>
+                    <button type="button" onclick="setLightColorPreset('#64A8FF', '차분한 블루', 5500)" data-color="#64A8FF" class="ld-swatch w-10 h-10 rounded-full tds-press border-2" style="background: #64A8FF; border-color: transparent;" aria-label="차분한 블루"></button>
+                    <button type="button" onclick="setLightColorPreset('#4CD995', '릴랙스 민트', 4500)" data-color="#4CD995" class="ld-swatch w-10 h-10 rounded-full tds-press border-2" style="background: #4CD995; border-color: transparent;" aria-label="릴랙스 민트"></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ==================== SCREEN OVERLAY: LIGHT DEVICE EDIT PAGE ==================== -->
+            <div id="light-edit-page" class="hidden absolute inset-0 z-[25] flex flex-col tds-page-anim" style="background: var(--tds-canvas); color: var(--tds-ink-primary);">
+              <!-- Edit Top App Bar -->
+              <header class="px-4 pt-4 pb-3 flex items-center gap-2.5 shrink-0">
+                <button onclick="closeLightEdit()" aria-label="뒤로 가기" class="w-10 h-10 rounded-full flex items-center justify-center tds-pill tds-press" style="color: var(--tds-ink-primary);">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/>
+                  </svg>
+                </button>
+                <div>
+                  <h2 class="tds-t5 leading-tight">디바이스 편집</h2>
+                  <div class="text-xs font-medium" style="color: var(--tds-ink-muted);">이름 및 공간 설정</div>
+                </div>
+              </header>
+
+              <!-- Edit Form Content -->
+              <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-4 space-y-3.5">
+                <!-- Device Name Card -->
+                <div class="tds-card p-5 space-y-2.5">
+                  <label for="le-name-input" class="tds-t6 font-bold block">디바이스 이름</label>
+                  <input id="le-name-input" type="text" value="거실 조명" placeholder="예: 거실 조명" class="w-full px-3.5 py-3 rounded-[12px] tds-t6 outline-none" style="background: var(--tds-surface-subtle); color: var(--tds-ink-primary); border: 1px solid var(--tds-divider);" />
+                </div>
+
+                <!-- Room Selection Card -->
+                <div class="tds-card p-5 space-y-3">
+                  <label for="le-room-input" class="tds-t6 font-bold block">방 / 공간</label>
+                  <input id="le-room-input" type="text" value="거실" placeholder="예: 거실, 서재, 안방" class="w-full px-3.5 py-3 rounded-[12px] tds-t6 outline-none" style="background: var(--tds-surface-subtle); color: var(--tds-ink-primary); border: 1px solid var(--tds-divider);" />
+                  <div class="flex flex-wrap gap-2 pt-0.5">
+                    <button type="button" onclick="selectEditRoom('거실')" class="le-room-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">거실</button>
+                    <button type="button" onclick="selectEditRoom('서재')" class="le-room-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">서재</button>
+                    <button type="button" onclick="selectEditRoom('안방')" class="le-room-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">안방</button>
+                    <button type="button" onclick="selectEditRoom('주방')" class="le-room-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">주방</button>
+                    <button type="button" onclick="selectEditRoom('현관')" class="le-room-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">현관</button>
+                  </div>
+                </div>
+
+                <!-- Entity ID Info Card (Moved here from Light Detail) -->
+                <div class="tds-card p-5 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="tds-t6 font-bold">엔티티 정보</span>
+                    <span class="text-xs font-bold px-2.5 py-1 rounded-full" style="background: var(--tds-brand-soft); color: var(--tds-brand-soft-ink);">홈 고정됨</span>
+                  </div>
+                  <div class="px-3.5 py-3 rounded-[12px] flex items-center justify-between" style="background: var(--tds-surface-subtle);">
+                    <span class="text-xs font-semibold" style="color: var(--tds-ink-muted);">엔티티 ID</span>
+                    <span id="le-entity-id" class="text-xs font-mono font-semibold" style="color: var(--tds-ink-secondary);">light.living_room_main</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Save CTA -->
+              <div class="px-4 pt-2 pb-4 shrink-0">
+                <button type="button" onclick="saveLightEdit()" class="tds-cta w-full tds-t6 font-bold">
+                  저장하기
+                </button>
+              </div>
+            </div>
 
             <!-- ==================== OVERLAY: HA LOGIN FLOW BOTTOM SHEET (24dp top radius) ==================== -->
             <div id="ha-login-modal" class="hidden absolute inset-0 z-30 flex flex-col justify-end" style="background: var(--tds-scrim);">
@@ -700,10 +927,11 @@
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2.5">
           <div class="text-xs font-bold tracking-wider text-[var(--muted-foreground)]">프로토타입 바로 이동</div>
           <div class="grid grid-cols-2 gap-2 text-xs">
-            <button onclick="switchTab('home')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 홈 탭</button>
-            <button onclick="switchTab('automation')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 자동화 (예정)</button>
-            <button onclick="switchTab('settings')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 설정 탭</button>
-            <button onclick="switchTab('settings'); openHaModal();" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ HA 로그인 시트</button>
+            <button onclick="closeLightDetail(); switchTab('home')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 홈 탭</button>
+            <button onclick="openLightDetail('living')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 조명 상세 (거실)</button>
+            <button onclick="closeLightDetail(); switchTab('automation')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 자동화 (예정)</button>
+            <button onclick="closeLightDetail(); switchTab('settings')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 설정 탭</button>
+            <button onclick="closeLightDetail(); switchTab('settings'); openHaModal();" class="col-span-2 px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ HA 로그인 시트</button>
           </div>
         </div>
 
@@ -716,13 +944,78 @@
       tab: 'home',
       styleMode: 'tds-light',
       haConnected: true,
+      hasPinnedDevices: true,
+      activeLightId: null,
       devices: {
-        living: { on: true, onSub: '밝기 80%', offSub: '꺼짐', onBadge: '켜짐', offBadge: '꺼짐' },
-        desk: { on: true, onSub: '전구색 · 60%', offSub: '꺼짐', onBadge: '켜짐', offBadge: '꺼짐' },
-        bedroom: { on: false, onSub: '밝기 50%', offSub: '꺼짐', onBadge: '켜짐', offBadge: '꺼짐' },
-        ac: { on: false, onSub: '냉방 · 24°C', offSub: '희망 24°C', onBadge: '냉방', offBadge: '대기' }
+        living: {
+          type: 'light',
+          name: '거실 조명',
+          room: '거실',
+          entityId: 'light.living_room_main',
+          on: true,
+          brightness: 80,
+          kelvin: 4000,
+          colorHex: '#FFE4B5',
+          colorLabel: '따뜻한 백색',
+          offSub: '꺼짐',
+          onBadge: '켜짐',
+          offBadge: '꺼짐'
+        },
+        desk: {
+          type: 'light',
+          name: '책상 조명',
+          room: '서재',
+          entityId: 'light.desk_lamp',
+          on: true,
+          brightness: 60,
+          kelvin: 2700,
+          colorHex: '#FFAD5A',
+          colorLabel: '노을 앰버',
+          offSub: '꺼짐',
+          onBadge: '켜짐',
+          offBadge: '꺼짐'
+        },
+        bedroom: {
+          type: 'light',
+          name: '안방 조명',
+          room: '안방',
+          entityId: 'light.bedroom_ceiling',
+          on: false,
+          brightness: 50,
+          kelvin: 3000,
+          colorHex: '#FFE4B5',
+          colorLabel: '따뜻한 백색',
+          offSub: '꺼짐',
+          onBadge: '켜짐',
+          offBadge: '꺼짐'
+        },
+        ac: {
+          type: 'climate',
+          name: '에어컨',
+          room: '거실',
+          entityId: 'climate.living_room_ac',
+          on: false,
+          onSub: '냉방 · 24°C',
+          offSub: '희망 24°C',
+          onBadge: '냉방',
+          offBadge: '대기'
+        }
       }
     };
+
+    function getKelvinName(k) {
+      if (k <= 3200) return '전구색';
+      if (k <= 4800) return '주백색';
+      return '주광색';
+    }
+
+    function getDeviceSubtitle(d) {
+      if (!d.on) return d.offSub;
+      if (d.type === 'light') {
+        return getKelvinName(d.kelvin) + ' · ' + d.brightness + '%';
+      }
+      return d.onSub;
+    }
 
     const modeLabels = {
       'tds-blueprint': '와이어프레임 ›',
@@ -776,32 +1069,65 @@
         const icon = document.getElementById('icon-' + id);
         const badge = document.getElementById('badge-' + id);
         const sub = document.getElementById('sub-' + id);
+        const nameEl = document.getElementById('name-' + id);
 
+        if (nameEl) nameEl.textContent = d.name;
         icon.style.background = d.on ? 'var(--tds-brand-soft)' : 'var(--tds-chip)';
         icon.style.color = d.on ? 'var(--tds-brand)' : 'var(--tds-ink-muted)';
         badge.style.background = d.on ? 'var(--tds-brand)' : 'var(--tds-chip)';
         badge.style.color = d.on ? 'var(--tds-on-brand)' : 'var(--tds-ink-muted)';
         badge.setAttribute('aria-label', d.on ? d.onBadge : d.offBadge);
-        sub.textContent = d.on ? d.onSub : d.offSub;
+        sub.textContent = getDeviceSubtitle(d);
       });
 
       const countEl = document.getElementById('ha-active-count');
-      if (state.haConnected) {
-        countEl.textContent = activeCount > 0 ? (activeCount + '개 켜짐') : '모두 꺼짐';
-        countEl.style.background = activeCount > 0 ? 'var(--tds-brand-soft)' : 'var(--tds-chip)';
-        countEl.style.color = activeCount > 0 ? 'var(--tds-brand-soft-ink)' : 'var(--tds-ink-muted)';
-      } else {
+      if (!state.haConnected) {
         countEl.textContent = '미연결';
         countEl.style.background = 'var(--tds-orange-soft)';
         countEl.style.color = 'var(--tds-orange)';
+      } else if (!state.hasPinnedDevices) {
+        countEl.textContent = '0개';
+        countEl.style.background = 'var(--tds-chip)';
+        countEl.style.color = 'var(--tds-ink-muted)';
+      } else {
+        countEl.textContent = activeCount > 0 ? (activeCount + '개 켜짐') : '모두 꺼짐';
+        countEl.style.background = activeCount > 0 ? 'var(--tds-brand-soft)' : 'var(--tds-chip)';
+        countEl.style.color = activeCount > 0 ? 'var(--tds-brand-soft-ink)' : 'var(--tds-ink-muted)';
       }
+    }
+
+    function updateHomeDeviceSection() {
+      const showGrid = state.haConnected && state.hasPinnedDevices;
+      const showEmpty = state.haConnected && !state.hasPinnedDevices;
+      const showDisconnected = !state.haConnected;
+
+      document.getElementById('ha-grid-connected').classList.toggle('hidden', !showGrid);
+      document.getElementById('ha-grid-empty').classList.toggle('hidden', !showEmpty);
+      document.getElementById('ha-grid-disconnected').classList.toggle('hidden', !showDisconnected);
+
+      const pinBtn = document.getElementById('pinned-sim-btn');
+      pinBtn.textContent = '고정 기기: ' + (state.hasPinnedDevices ? '4개' : '없음');
+
+      const settingsPinned = document.getElementById('settings-pinned-count');
+      if (settingsPinned) {
+        settingsPinned.textContent = (state.hasPinnedDevices ? '4개 선택됨 ›' : '0개 선택됨 ›');
+      }
+    }
+
+    function togglePinnedState(forceState) {
+      state.hasPinnedDevices = typeof forceState === 'boolean' ? forceState : !state.hasPinnedDevices;
+      if (!state.haConnected && !state.hasPinnedDevices) {
+        toggleHaConnection(true);
+        return;
+      }
+      updateHomeDeviceSection();
+      renderDevices();
     }
 
     function toggleHaConnection(forceState) {
       state.haConnected = typeof forceState === 'boolean' ? forceState : !state.haConnected;
 
-      document.getElementById('ha-grid-connected').classList.toggle('hidden', !state.haConnected);
-      document.getElementById('ha-grid-disconnected').classList.toggle('hidden', state.haConnected);
+      updateHomeDeviceSection();
       document.getElementById('ha-sim-btn').textContent = 'HA 상태: ' + (state.haConnected ? '연결됨' : '연결 안 됨');
 
       const dot = document.getElementById('header-ha-dot');
@@ -820,6 +1146,181 @@
       document.getElementById('settings-ha-extra').classList.toggle('hidden', !state.haConnected);
 
       renderDevices();
+    }
+
+    function openLightDetail(id) {
+      const d = state.devices[id];
+      if (!d || d.type !== 'light') return;
+      if (!state.haConnected) toggleHaConnection(true);
+      state.activeLightId = id;
+      renderLightDetail();
+      document.getElementById('light-detail-page').classList.remove('hidden');
+    }
+
+    function closeLightDetail() {
+      state.activeLightId = null;
+      document.getElementById('light-edit-page').classList.add('hidden');
+      document.getElementById('light-detail-page').classList.add('hidden');
+    }
+
+    function openLightEdit() {
+      const id = state.activeLightId;
+      if (!id) return;
+      const d = state.devices[id];
+      document.getElementById('le-name-input').value = d.name;
+      document.getElementById('le-room-input').value = d.room;
+      document.getElementById('le-entity-id').textContent = d.entityId;
+      updateEditRoomChips(d.room);
+      document.getElementById('light-edit-page').classList.remove('hidden');
+    }
+
+    function closeLightEdit() {
+      document.getElementById('light-edit-page').classList.add('hidden');
+    }
+
+    function selectEditRoom(room) {
+      document.getElementById('le-room-input').value = room;
+      updateEditRoomChips(room);
+    }
+
+    function updateEditRoomChips(selectedRoom) {
+      document.querySelectorAll('.le-room-chip').forEach(chip => {
+        const active = chip.textContent.trim() === selectedRoom;
+        chip.style.background = active ? 'var(--tds-brand-soft)' : 'var(--tds-surface-subtle)';
+        chip.style.color = active ? 'var(--tds-brand-soft-ink)' : 'var(--tds-ink-secondary)';
+      });
+    }
+
+    function saveLightEdit() {
+      const id = state.activeLightId;
+      if (!id) return;
+      const d = state.devices[id];
+      const newName = document.getElementById('le-name-input').value.trim();
+      const newRoom = document.getElementById('le-room-input').value.trim();
+      if (newName) d.name = newName;
+      if (newRoom) d.room = newRoom;
+      renderDevices();
+      renderLightDetail();
+      closeLightEdit();
+    }
+
+    function renderLightDetail() {
+      const id = state.activeLightId;
+      if (!id) return;
+      const d = state.devices[id];
+
+      document.getElementById('ld-title').textContent = d.name;
+      document.getElementById('ld-room').textContent = d.room + ' · Home Assistant';
+
+      // Power top button
+      const topBtn = document.getElementById('ld-power-top');
+      topBtn.style.background = d.on ? 'var(--tds-brand)' : 'var(--tds-chip)';
+      topBtn.style.color = d.on ? 'var(--tds-on-brand)' : 'var(--tds-ink-muted)';
+
+      const statusPill = document.getElementById('ld-status-pill');
+      statusPill.textContent = d.on ? '켜짐' : '꺼짐';
+      statusPill.style.background = d.on ? 'var(--tds-brand-soft)' : 'var(--tds-chip)';
+      statusPill.style.color = d.on ? 'var(--tds-brand-soft-ink)' : 'var(--tds-ink-muted)';
+
+      // Bulb preview tint
+      const bulb = document.getElementById('ld-bulb-preview');
+      if (d.on) {
+        bulb.style.background = d.colorHex;
+        bulb.style.color = '#191F28';
+        bulb.style.boxShadow = '0 0 20px ' + d.colorHex + '66';
+      } else {
+        bulb.style.background = 'var(--tds-chip)';
+        bulb.style.color = 'var(--tds-ink-muted)';
+        bulb.style.boxShadow = 'none';
+      }
+
+      // Brightness slider & readout
+      const bVal = d.on ? d.brightness : 0;
+      document.getElementById('ld-brightness-val').textContent = d.on ? (d.brightness + '%') : '꺼짐';
+      const bSlider = document.getElementById('ld-brightness-slider');
+      bSlider.value = d.brightness;
+      const fillColor = d.on ? 'var(--tds-brand)' : 'var(--tds-ink-muted)';
+      bSlider.style.background = 'linear-gradient(90deg, ' + fillColor + ' 0%, ' + fillColor + ' ' + bVal + '%, var(--tds-chip) ' + bVal + '%, var(--tds-chip) 100%)';
+
+      [25, 50, 75, 100].forEach(p => {
+        const btn = document.getElementById('ld-bp-' + p);
+        const active = d.on && d.brightness === p;
+        btn.style.background = active ? 'var(--tds-brand-soft)' : 'var(--tds-surface-subtle)';
+        btn.style.color = active ? 'var(--tds-brand-soft-ink)' : 'var(--tds-ink-secondary)';
+      });
+
+      // Kelvin slider & presets
+      document.getElementById('ld-kelvin-slider').value = d.kelvin;
+      document.getElementById('ld-kelvin-val').textContent = d.kelvin.toLocaleString() + 'K · ' + getKelvinName(d.kelvin);
+      [2700, 4000, 6500].forEach(k => {
+        const btn = document.getElementById('ld-kp-' + k);
+        const active = d.on && Math.abs(d.kelvin - k) <= 300;
+        btn.style.background = active ? 'var(--tds-brand-soft)' : 'var(--tds-surface-subtle)';
+        btn.style.color = active ? 'var(--tds-brand-soft-ink)' : 'var(--tds-ink-secondary)';
+      });
+
+      // Color swatches
+      document.getElementById('ld-color-label').textContent = d.colorLabel;
+      document.querySelectorAll('.ld-swatch').forEach(el => {
+        const active = d.on && el.getAttribute('data-color') === d.colorHex;
+        el.style.outline = active ? '3px solid var(--tds-brand)' : 'none';
+        el.style.outlineOffset = '2px';
+      });
+    }
+
+    function toggleLightDetailPower() {
+      if (!state.activeLightId) return;
+      const d = state.devices[state.activeLightId];
+      d.on = !d.on;
+      renderDevices();
+      renderLightDetail();
+    }
+
+    function onLightBrightnessInput(val) {
+      if (!state.activeLightId) return;
+      const d = state.devices[state.activeLightId];
+      d.brightness = Number(val);
+      d.on = true;
+      renderDevices();
+      renderLightDetail();
+    }
+
+    function setLightBrightnessPreset(val) {
+      onLightBrightnessInput(val);
+    }
+
+    function onLightKelvinInput(val) {
+      if (!state.activeLightId) return;
+      const d = state.devices[state.activeLightId];
+      d.kelvin = Number(val);
+      d.on = true;
+      if (d.kelvin <= 3200) {
+        d.colorHex = '#FFE4B5';
+        d.colorLabel = '따뜻한 백색';
+      } else if (d.kelvin <= 4800) {
+        d.colorHex = '#FFF5E1';
+        d.colorLabel = '자연 주백색';
+      } else {
+        d.colorHex = '#F4F8FF';
+        d.colorLabel = '맑은 주광';
+      }
+      renderDevices();
+      renderLightDetail();
+    }
+
+    function setLightKelvinPreset(k) {
+      onLightKelvinInput(k);
+    }
+
+    function setLightColorPreset(hex, label, kelvin) {
+      if (!state.activeLightId) return;
+      const d = state.devices[state.activeLightId];
+      d.colorHex = hex;
+      d.colorLabel = label;
+      d.kelvin = kelvin;
+      d.on = true;
+      renderDevices();
+      renderLightDetail();
     }
 
     function refreshTransit() {
@@ -866,6 +1367,7 @@
     // Init
     setStyleMode('tds-light');
     switchTab('home');
+    updateHomeDeviceSection();
     renderDevices();
   </script>
 </body>
