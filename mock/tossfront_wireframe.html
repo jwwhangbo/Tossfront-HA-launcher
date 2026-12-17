@@ -602,9 +602,18 @@
                     홈 어시스턴트 다시 연결하기
                   </button>
 
-                  <div id="settings-ha-extra" class="pt-1 flex items-center justify-between tds-t7" style="color: var(--tds-ink-secondary);">
-                    <span>홈 화면 고정 기기</span>
-                    <span id="settings-pinned-count" class="font-bold tds-tnum" style="color: var(--tds-ink-primary);">4개 선택됨 ›</span>
+                  <div id="settings-ha-extra" class="pt-1 space-y-1">
+                    <div onclick="openPinDevicesPage()" class="py-2 flex items-center justify-between tds-t7 cursor-pointer tds-press" style="color: var(--tds-ink-secondary);">
+                      <span>홈 화면 고정 기기</span>
+                      <span id="settings-pinned-count" class="font-bold tds-tnum" style="color: var(--tds-ink-primary);">3개 선택됨 ›</span>
+                    </div>
+                    <div onclick="openDiscoverySettings()" class="pt-2.5 pb-1 flex items-center justify-between border-t tds-t7 cursor-pointer tds-press" style="border-color: var(--tds-divider); color: var(--tds-ink-secondary);">
+                      <div>
+                        <div class="font-semibold" style="color: var(--tds-ink-primary);">디바이스 검색 설정</div>
+                        <div class="text-xs mt-0.5" style="color: var(--tds-ink-muted);">허용/제외 목록 (와일드카드 · 정규식)</div>
+                      </div>
+                      <span id="settings-discovery-summary" class="font-bold tds-tnum shrink-0" style="color: var(--tds-brand);">규칙 6개 ›</span>
+                    </div>
                   </div>
                 </div>
 
@@ -821,6 +830,115 @@
               </div>
             </div>
 
+            <!-- ==================== SCREEN OVERLAY: PIN DEVICES PAGE ==================== -->
+            <div id="pin-devices-page" class="hidden absolute inset-0 z-20 flex flex-col tds-page-anim" style="background: var(--tds-canvas); color: var(--tds-ink-primary);">
+              <!-- Pin Top App Bar -->
+              <header class="px-4 pt-4 pb-2.5 flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2.5">
+                  <button onclick="closePinDevicesPage()" aria-label="뒤로 가기" class="w-10 h-10 rounded-full flex items-center justify-center tds-pill tds-press" style="color: var(--tds-ink-primary);">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/>
+                    </svg>
+                  </button>
+                  <div>
+                    <h2 class="tds-t5 leading-tight">디바이스 고정</h2>
+                    <div id="pin-discovered-sub" class="text-xs font-medium tds-tnum" style="color: var(--tds-ink-muted);">Home Assistant에서 발견된 기기 9개</div>
+                  </div>
+                </div>
+                <span id="pin-selected-badge" class="text-xs font-bold px-2.5 py-1 rounded-full tds-tnum" style="background: var(--tds-brand-soft); color: var(--tds-brand-soft-ink);">4개 선택</span>
+              </header>
+
+              <!-- Search & Category Filter -->
+              <div class="px-4 pb-3 space-y-2.5 shrink-0">
+                <div class="relative">
+                  <svg class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--tds-ink-muted);" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"/>
+                  </svg>
+                  <input id="pin-search-input" type="text" oninput="onPinSearchInput(this.value)" placeholder="기기 이름 또는 방 검색" class="w-full pl-10 pr-3.5 py-2.5 rounded-[14px] text-sm outline-none" style="background: var(--tds-surface); color: var(--tds-ink-primary); border: var(--tds-card-border);" />
+                </div>
+
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <button type="button" onclick="setPinFilter('all')" id="pin-filter-all" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 tds-press">전체</button>
+                  <button type="button" onclick="setPinFilter('light')" id="pin-filter-light" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 tds-press">조명</button>
+                  <button type="button" onclick="setPinFilter('climate')" id="pin-filter-climate" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 tds-press">냉난방 · 공기</button>
+                  <button type="button" onclick="setPinFilter('switch')" id="pin-filter-switch" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 tds-press">스위치</button>
+                </div>
+              </div>
+
+              <!-- Discovered Devices List (Grouped by Room) -->
+              <div id="pin-devices-list" class="flex-1 overflow-y-auto no-scrollbar px-4 pb-4 space-y-3.5"></div>
+
+              <!-- Bottom Apply CTA -->
+              <div class="px-4 pt-2 pb-4 shrink-0">
+                <button type="button" onclick="applyPinnedDevices()" id="pin-apply-cta" class="tds-cta w-full tds-t6 font-bold tds-tnum">
+                  홈 화면에 적용하기 (3개)
+                </button>
+              </div>
+            </div>
+
+            <!-- ==================== SCREEN OVERLAY: DISCOVERY SETTINGS PAGE ==================== -->
+            <div id="discovery-settings-page" class="hidden absolute inset-0 z-20 flex flex-col tds-page-anim" style="background: var(--tds-canvas); color: var(--tds-ink-primary);">
+              <!-- Discovery Top App Bar -->
+              <header class="px-4 pt-4 pb-3 flex items-center gap-2.5 shrink-0">
+                <button onclick="closeDiscoverySettings()" aria-label="뒤로 가기" class="w-10 h-10 rounded-full flex items-center justify-center tds-pill tds-press" style="color: var(--tds-ink-primary);">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/>
+                  </svg>
+                </button>
+                <div>
+                  <h2 class="tds-t5 leading-tight">디바이스 검색 설정</h2>
+                  <div class="text-xs font-medium" style="color: var(--tds-ink-muted);">와일드카드(*) 및 정규식(/regex/) 지원</div>
+                </div>
+              </header>
+
+              <!-- Discovery Form Content -->
+              <div class="flex-1 overflow-y-auto no-scrollbar px-4 pb-4 space-y-3.5">
+                <!-- Whitelist Card -->
+                <div class="tds-card p-5 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <label for="ds-whitelist-input" class="tds-t6 font-bold">허용 목록 (Whitelist)</label>
+                    <span class="text-xs font-bold px-2.5 py-0.5 rounded-full" style="background: var(--tds-brand-soft); color: var(--tds-brand-soft-ink);">포함</span>
+                  </div>
+                  <textarea id="ds-whitelist-input" rows="4" oninput="renderDiscoveryPreview()" placeholder="예: light.*&#10;/^light\.living_.*/" class="w-full px-3.5 py-3 rounded-[12px] text-xs font-mono leading-relaxed outline-none resize-none" style="background: var(--tds-surface-subtle); color: var(--tds-ink-primary); border: 1px solid var(--tds-divider);"></textarea>
+                  <div class="text-xs leading-relaxed" style="color: var(--tds-ink-muted);">
+                    줄바꿈으로 구분해 입력해요. 비워두면 모든 엔티티를 대상으로 검색해요.
+                  </div>
+                </div>
+
+                <!-- Blacklist Card -->
+                <div class="tds-card p-5 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <label for="ds-blacklist-input" class="tds-t6 font-bold">제외 목록 (Blacklist)</label>
+                    <span class="text-xs font-bold px-2.5 py-0.5 rounded-full" style="background: var(--tds-red-soft); color: var(--tds-red);">제외</span>
+                  </div>
+                  <textarea id="ds-blacklist-input" rows="3" oninput="renderDiscoveryPreview()" placeholder="예: light.*_indicator&#10;/^light\.test_/" class="w-full px-3.5 py-3 rounded-[12px] text-xs font-mono leading-relaxed outline-none resize-none" style="background: var(--tds-surface-subtle); color: var(--tds-ink-primary); border: 1px solid var(--tds-divider);"></textarea>
+                  <div class="text-xs leading-relaxed" style="color: var(--tds-ink-muted);">
+                    허용 목록과 일치하더라도 제외 목록에 해당하면 검색 결과에서 숨겨요.
+                  </div>
+                </div>
+
+                <!-- Live Match Preview & Pattern Guide -->
+                <div class="tds-card p-4 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <span class="tds-t7 font-bold">적용 미리보기</span>
+                    <span id="ds-preview-count" class="text-xs font-bold px-2.5 py-0.5 rounded-full tds-tnum" style="background: var(--tds-brand-soft); color: var(--tds-brand-soft-ink);">9개 중 9개 일치</span>
+                  </div>
+                  <div id="ds-preview-error" class="hidden text-xs font-semibold px-3 py-2 rounded-[10px]" style="background: var(--tds-red-soft); color: var(--tds-red);"></div>
+                  <div class="text-xs leading-relaxed space-y-1" style="color: var(--tds-ink-muted);">
+                    <div><span class="font-mono font-bold" style="color: var(--tds-ink-secondary);">light.*</span> — 와일드카드 매칭 (<span class="font-mono">*</span>, <span class="font-mono">?</span>)</div>
+                    <div><span class="font-mono font-bold" style="color: var(--tds-ink-secondary);">/^light\.(living|desk)_/</span> — 슬래시(<span class="font-mono">/…/</span>)로 감싸면 정규식(RegExp) 매칭</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bottom Save CTA -->
+              <div class="px-4 pt-2 pb-4 shrink-0">
+                <button type="button" onclick="saveDiscoverySettings()" class="tds-cta w-full tds-t6 font-bold">
+                  저장하기
+                </button>
+              </div>
+            </div>
+
             <!-- ==================== OVERLAY: HA LOGIN FLOW BOTTOM SHEET (24dp top radius) ==================== -->
             <div id="ha-login-modal" class="hidden absolute inset-0 z-30 flex flex-col justify-end" style="background: var(--tds-scrim);">
               <div class="tds-sheet-anim rounded-t-[24px] p-5 space-y-4 shadow-2xl" style="background: var(--tds-surface-elevated); color: var(--tds-ink-primary);">
@@ -927,11 +1045,13 @@
         <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2.5">
           <div class="text-xs font-bold tracking-wider text-[var(--muted-foreground)]">프로토타입 바로 이동</div>
           <div class="grid grid-cols-2 gap-2 text-xs">
-            <button onclick="closeLightDetail(); switchTab('home')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 홈 탭</button>
+            <button onclick="closeAllOverlays(); switchTab('home')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 홈 탭</button>
             <button onclick="openLightDetail('living')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 조명 상세 (거실)</button>
-            <button onclick="closeLightDetail(); switchTab('automation')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 자동화 (예정)</button>
-            <button onclick="closeLightDetail(); switchTab('settings')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 설정 탭</button>
-            <button onclick="closeLightDetail(); switchTab('settings'); openHaModal();" class="col-span-2 px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ HA 로그인 시트</button>
+            <button onclick="openPinDevicesPage()" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 디바이스 고정</button>
+            <button onclick="closeAllOverlays(); switchTab('automation')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 자동화 (예정)</button>
+            <button onclick="closeAllOverlays(); switchTab('settings')" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 설정 탭</button>
+            <button onclick="openDiscoverySettings()" class="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ 검색 필터 설정</button>
+            <button onclick="closeAllOverlays(); switchTab('settings'); openHaModal();" class="col-span-2 px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] font-semibold text-left hover:opacity-80">→ HA 로그인 시트</button>
           </div>
         </div>
 
@@ -946,12 +1066,23 @@
       haConnected: true,
       hasPinnedDevices: true,
       activeLightId: null,
+      pinFilter: 'all',
+      pinSearch: '',
+      pinDraft: {},
+      lastPinnedIds: ['living', 'desk', 'bedroom'],
+      discovery: {
+        whitelist: 'light.*\nclimate.*\nswitch.*\nfan.*',
+        blacklist: 'light.*_indicator\n/^light\\.test_/'
+      },
       devices: {
         living: {
           type: 'light',
+          icon: 'bulb',
+          categoryLabel: '조명',
           name: '거실 조명',
           room: '거실',
           entityId: 'light.living_room_main',
+          pinned: true,
           on: true,
           brightness: 80,
           kelvin: 4000,
@@ -963,9 +1094,12 @@
         },
         desk: {
           type: 'light',
+          icon: 'sun',
+          categoryLabel: '조명',
           name: '책상 조명',
           room: '서재',
           entityId: 'light.desk_lamp',
+          pinned: true,
           on: true,
           brightness: 60,
           kelvin: 2700,
@@ -977,9 +1111,12 @@
         },
         bedroom: {
           type: 'light',
+          icon: 'moon',
+          categoryLabel: '조명',
           name: '안방 조명',
           room: '안방',
           entityId: 'light.bedroom_ceiling',
+          pinned: true,
           on: false,
           brightness: 50,
           kelvin: 3000,
@@ -991,17 +1128,169 @@
         },
         ac: {
           type: 'climate',
+          icon: 'ac',
+          categoryLabel: '냉난방',
           name: '에어컨',
           room: '거실',
           entityId: 'climate.living_room_ac',
+          pinned: false,
           on: false,
           onSub: '냉방 · 24°C',
           offSub: '희망 24°C',
           onBadge: '냉방',
           offBadge: '대기'
+        },
+        purifier: {
+          type: 'climate',
+          icon: 'fan',
+          categoryLabel: '공기청정기',
+          name: '거실 공기청정기',
+          room: '거실',
+          entityId: 'fan.living_air_purifier',
+          pinned: false,
+          on: true,
+          onSub: '자동 · 좋음',
+          offSub: '꺼짐',
+          onBadge: '켜짐',
+          offBadge: '꺼짐'
+        },
+        tv_plug: {
+          type: 'switch',
+          icon: 'plug',
+          categoryLabel: '스위치',
+          name: 'TV 스마트 플러그',
+          room: '거실',
+          entityId: 'switch.living_tv_plug',
+          pinned: false,
+          on: true,
+          onSub: '전력 42W',
+          offSub: '꺼짐',
+          onBadge: '켜짐',
+          offBadge: '꺼짐'
+        },
+        monitor_bar: {
+          type: 'light',
+          icon: 'sun',
+          categoryLabel: '조명',
+          name: '모니터 라이트바',
+          room: '서재',
+          entityId: 'light.desk_monitor_bar',
+          pinned: false,
+          on: true,
+          brightness: 75,
+          kelvin: 4500,
+          colorHex: '#FFF5E1',
+          colorLabel: '자연 주백색',
+          offSub: '꺼짐',
+          onBadge: '켜짐',
+          offBadge: '꺼짐'
+        },
+        bedside_lamp: {
+          type: 'light',
+          icon: 'moon',
+          categoryLabel: '조명',
+          name: '침대 무드등',
+          room: '안방',
+          entityId: 'light.bedroom_stand',
+          pinned: false,
+          on: false,
+          brightness: 35,
+          kelvin: 2700,
+          colorHex: '#FFAD5A',
+          colorLabel: '노을 앰버',
+          offSub: '꺼짐',
+          onBadge: '켜짐',
+          offBadge: '꺼짐'
+        },
+        kitchen_light: {
+          type: 'light',
+          icon: 'bulb',
+          categoryLabel: '조명',
+          name: '식탁 펜던트',
+          room: '주방',
+          entityId: 'light.kitchen_pendant',
+          pinned: false,
+          on: false,
+          brightness: 90,
+          kelvin: 3000,
+          colorHex: '#FFE4B5',
+          colorLabel: '따뜻한 백색',
+          offSub: '꺼짐',
+          onBadge: '켜짐',
+          offBadge: '꺼짐'
         }
       }
     };
+
+    const DEVICE_ICONS = {
+      bulb: '<path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>',
+      sun: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364 6.364l-1.414-1.414M7.05 7.05L5.636 5.636m12.728 0l-1.414 1.414M7.05 16.95l-1.414 1.414M12 8a4 4 0 100 8 4 4 0 000-8z"/>',
+      moon: '<path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>',
+      ac: '<path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l-2-1v-2.5"/>',
+      fan: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 12a8 8 0 0116 0M4 12h16M7 16h10M9 20h6"/>',
+      plug: '<path stroke-linecap="round" stroke-linejoin="round" d="M9 3v4m6-4v4M7 7h10v4a5 5 0 01-10 0V7zm5 9v5"/>'
+    };
+
+    function parseRuleLines(text) {
+      return (text || '')
+        .split(/\r?\n/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    }
+
+    function compileDiscoveryRule(rule) {
+      if (rule.length >= 2 && rule.startsWith('/') && rule.endsWith('/')) {
+        return new RegExp(rule.slice(1, -1), 'i');
+      }
+      // Wildcard (* and ?) to RegExp
+      const escaped = rule
+        .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+        .replace(/\*/g, '.*')
+        .replace(/\?/g, '.');
+      return new RegExp('^' + escaped + '$', 'i');
+    }
+
+    function evaluateDiscovery(whitelistText, blacklistText) {
+      const wlLines = parseRuleLines(whitelistText);
+      const blLines = parseRuleLines(blacklistText);
+      const wlRegexes = [];
+      const blRegexes = [];
+
+      for (const line of wlLines) {
+        wlRegexes.push(compileDiscoveryRule(line));
+      }
+      for (const line of blLines) {
+        blRegexes.push(compileDiscoveryRule(line));
+      }
+
+      const matched = Object.entries(state.devices).filter(([, d]) => {
+        const inWhitelist = wlRegexes.length === 0 || wlRegexes.some(rx => rx.test(d.entityId));
+        if (!inWhitelist) return false;
+        const inBlacklist = blRegexes.some(rx => rx.test(d.entityId));
+        return !inBlacklist;
+      });
+
+      return { matched, ruleCount: wlLines.length + blLines.length };
+    }
+
+    function getDiscoveredDeviceEntries() {
+      try {
+        return evaluateDiscovery(state.discovery.whitelist, state.discovery.blacklist).matched;
+      } catch (e) {
+        return Object.entries(state.devices);
+      }
+    }
+
+    function updateDiscoverySummary() {
+      const el = document.getElementById('settings-discovery-summary');
+      if (!el) return;
+      const count = parseRuleLines(state.discovery.whitelist).length + parseRuleLines(state.discovery.blacklist).length;
+      el.textContent = count > 0 ? ('규칙 ' + count + '개 ›') : '필터 없음 ›';
+    }
+
+    function getPinnedDeviceEntries() {
+      return Object.entries(state.devices).filter(([, d]) => d.pinned && d.type === 'light');
+    }
 
     function getKelvinName(k) {
       if (k <= 3200) return '전구색';
@@ -1063,29 +1352,48 @@
     }
 
     function renderDevices() {
+      const pinnedEntries = getPinnedDeviceEntries();
+      const grid = document.getElementById('ha-grid-connected');
       let activeCount = 0;
-      Object.entries(state.devices).forEach(([id, d]) => {
-        if (d.on) activeCount++;
-        const icon = document.getElementById('icon-' + id);
-        const badge = document.getElementById('badge-' + id);
-        const sub = document.getElementById('sub-' + id);
-        const nameEl = document.getElementById('name-' + id);
 
-        if (nameEl) nameEl.textContent = d.name;
-        icon.style.background = d.on ? 'var(--tds-brand-soft)' : 'var(--tds-chip)';
-        icon.style.color = d.on ? 'var(--tds-brand)' : 'var(--tds-ink-muted)';
-        badge.style.background = d.on ? 'var(--tds-brand)' : 'var(--tds-chip)';
-        badge.style.color = d.on ? 'var(--tds-on-brand)' : 'var(--tds-ink-muted)';
-        badge.setAttribute('aria-label', d.on ? d.onBadge : d.offBadge);
-        sub.textContent = getDeviceSubtitle(d);
-      });
+      grid.innerHTML = pinnedEntries.map(([id, d]) => {
+        if (d.on) activeCount++;
+        const cardClick = d.type === 'light' ? `openLightDetail('${id}')` : `toggleDevice('${id}')`;
+        const iconBg = d.on ? 'var(--tds-brand-soft)' : 'var(--tds-chip)';
+        const iconColor = d.on ? 'var(--tds-brand)' : 'var(--tds-ink-muted)';
+        const powerBg = d.on ? 'var(--tds-brand)' : 'var(--tds-chip)';
+        const powerColor = d.on ? 'var(--tds-on-brand)' : 'var(--tds-ink-muted)';
+        const iconSvg = DEVICE_ICONS[d.icon] || DEVICE_ICONS.bulb;
+
+        return `
+          <div onclick="${cardClick}" id="dev-${id}" class="tds-card tds-press p-4 cursor-pointer flex flex-col justify-between min-h-[120px]">
+            <div class="flex items-start justify-between">
+              <div id="icon-${id}" class="w-11 h-11 rounded-[14px] flex items-center justify-center transition-colors" style="background: ${iconBg}; color: ${iconColor};">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">${iconSvg}</svg>
+              </div>
+              <button type="button" onclick="event.stopPropagation(); toggleDevice('${id}')" id="badge-${id}" aria-label="${d.on ? d.onBadge : d.offBadge}" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors tds-press" style="background: ${powerBg}; color: ${powerColor};">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v8m5.657-4.657a8 8 0 11-11.314 0"/>
+                </svg>
+              </button>
+            </div>
+            <div class="mt-3.5">
+              <div id="name-${id}" class="tds-t6 font-bold truncate">${d.name}</div>
+              <div id="sub-${id}" class="tds-t7 tds-tnum mt-0.5 truncate" style="color: var(--tds-ink-muted);">${getDeviceSubtitle(d)}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      state.hasPinnedDevices = pinnedEntries.length > 0;
+      updateHomeDeviceSection();
 
       const countEl = document.getElementById('ha-active-count');
       if (!state.haConnected) {
         countEl.textContent = '미연결';
         countEl.style.background = 'var(--tds-orange-soft)';
         countEl.style.color = 'var(--tds-orange)';
-      } else if (!state.hasPinnedDevices) {
+      } else if (pinnedEntries.length === 0) {
         countEl.textContent = '0개';
         countEl.style.background = 'var(--tds-chip)';
         countEl.style.color = 'var(--tds-ink-muted)';
@@ -1097,6 +1405,9 @@
     }
 
     function updateHomeDeviceSection() {
+      const pinnedCount = getPinnedDeviceEntries().length;
+      state.hasPinnedDevices = pinnedCount > 0;
+
       const showGrid = state.haConnected && state.hasPinnedDevices;
       const showEmpty = state.haConnected && !state.hasPinnedDevices;
       const showDisconnected = !state.haConnected;
@@ -1106,21 +1417,39 @@
       document.getElementById('ha-grid-disconnected').classList.toggle('hidden', !showDisconnected);
 
       const pinBtn = document.getElementById('pinned-sim-btn');
-      pinBtn.textContent = '고정 기기: ' + (state.hasPinnedDevices ? '4개' : '없음');
+      pinBtn.textContent = '고정 기기: ' + (pinnedCount > 0 ? (pinnedCount + '개') : '없음');
 
       const settingsPinned = document.getElementById('settings-pinned-count');
       if (settingsPinned) {
-        settingsPinned.textContent = (state.hasPinnedDevices ? '4개 선택됨 ›' : '0개 선택됨 ›');
+        const totalCount = getDiscoveredDeviceEntries().length;
+        settingsPinned.textContent = pinnedCount > 0
+          ? (pinnedCount + '개 선택됨 ›')
+          : ('디바이스 ' + totalCount + '개 발견됨 ›');
       }
+      updateDiscoverySummary();
     }
 
     function togglePinnedState(forceState) {
-      state.hasPinnedDevices = typeof forceState === 'boolean' ? forceState : !state.hasPinnedDevices;
-      if (!state.haConnected && !state.hasPinnedDevices) {
+      const currentlyHasPinned = getPinnedDeviceEntries().length > 0;
+      const targetHasPinned = typeof forceState === 'boolean' ? forceState : !currentlyHasPinned;
+
+      if (!targetHasPinned) {
+        const currentIds = getPinnedDeviceEntries().map(([id]) => id);
+        if (currentIds.length > 0) state.lastPinnedIds = currentIds;
+        Object.values(state.devices).forEach(d => { d.pinned = false; });
+      } else {
+        const restoreIds = (state.lastPinnedIds && state.lastPinnedIds.length > 0)
+          ? state.lastPinnedIds
+          : ['living', 'desk', 'bedroom'];
+        Object.entries(state.devices).forEach(([id, d]) => {
+          d.pinned = d.type === 'light' && restoreIds.includes(id);
+        });
+      }
+
+      if (!state.haConnected) {
         toggleHaConnection(true);
         return;
       }
-      updateHomeDeviceSection();
       renderDevices();
     }
 
@@ -1327,8 +1656,229 @@
       document.getElementById('transit-updated').textContent = '방금 업데이트';
     }
 
+    function closeAllOverlays() {
+      closeLightDetail();
+      closePinDevicesPage();
+      closeDiscoverySettings();
+      closeHaModal();
+    }
+
+    function openDiscoverySettings() {
+      if (!state.haConnected) toggleHaConnection(true);
+      closeLightDetail();
+      closePinDevicesPage();
+      document.getElementById('ds-whitelist-input').value = state.discovery.whitelist;
+      document.getElementById('ds-blacklist-input').value = state.discovery.blacklist;
+      renderDiscoveryPreview();
+      document.getElementById('discovery-settings-page').classList.remove('hidden');
+    }
+
+    function closeDiscoverySettings() {
+      document.getElementById('discovery-settings-page').classList.add('hidden');
+    }
+
+    function renderDiscoveryPreview() {
+      const wl = document.getElementById('ds-whitelist-input').value;
+      const bl = document.getElementById('ds-blacklist-input').value;
+      const countEl = document.getElementById('ds-preview-count');
+      const errEl = document.getElementById('ds-preview-error');
+      const total = Object.keys(state.devices).length;
+
+      try {
+        const { matched } = evaluateDiscovery(wl, bl);
+        errEl.classList.add('hidden');
+        countEl.textContent = total + '개 중 ' + matched.length + '개 일치';
+        countEl.style.background = 'var(--tds-brand-soft)';
+        countEl.style.color = 'var(--tds-brand-soft-ink)';
+      } catch (e) {
+        errEl.textContent = '정규식 문법 오류: ' + e.message;
+        errEl.classList.remove('hidden');
+        countEl.textContent = '규칙 확인 필요';
+        countEl.style.background = 'var(--tds-red-soft)';
+        countEl.style.color = 'var(--tds-red)';
+      }
+    }
+
+    function saveDiscoverySettings() {
+      const wl = document.getElementById('ds-whitelist-input').value;
+      const bl = document.getElementById('ds-blacklist-input').value;
+      try {
+        evaluateDiscovery(wl, bl);
+      } catch (e) {
+        renderDiscoveryPreview();
+        return;
+      }
+      state.discovery.whitelist = wl;
+      state.discovery.blacklist = bl;
+      updateHomeDeviceSection();
+      renderDevices();
+      closeDiscoverySettings();
+    }
+
+    function openPinDevicesPage() {
+      if (!state.haConnected) toggleHaConnection(true);
+      closeLightDetail();
+      state.pinFilter = 'all';
+      state.pinSearch = '';
+      state.pinDraft = {};
+      Object.entries(state.devices).forEach(([id, d]) => {
+        state.pinDraft[id] = !!d.pinned;
+      });
+      const searchEl = document.getElementById('pin-search-input');
+      if (searchEl) searchEl.value = '';
+      renderPinDevicesList();
+      document.getElementById('pin-devices-page').classList.remove('hidden');
+    }
+
+    function closePinDevicesPage() {
+      document.getElementById('pin-devices-page').classList.add('hidden');
+    }
+
+    function setPinFilter(filter) {
+      state.pinFilter = filter;
+      renderPinDevicesList();
+    }
+
+    function onPinSearchInput(val) {
+      state.pinSearch = val.trim().toLowerCase();
+      renderPinDevicesList();
+    }
+
+    function toggleDraftPin(id) {
+      const d = state.devices[id];
+      if (!d || d.type !== 'light') return;
+      state.pinDraft[id] = !state.pinDraft[id];
+      renderPinDevicesList();
+    }
+
+    function renderPinDevicesList() {
+      const discoveredEntries = getDiscoveredDeviceEntries();
+      const totalCount = discoveredEntries.length;
+      const selectedCount = Object.entries(state.pinDraft).filter(([id, checked]) => checked && state.devices[id] && state.devices[id].type === 'light').length;
+
+      document.getElementById('pin-discovered-sub').textContent = 'Home Assistant에서 발견된 기기 ' + totalCount + '개';
+      document.getElementById('pin-selected-badge').textContent = selectedCount + '개 선택';
+      document.getElementById('pin-apply-cta').textContent = selectedCount > 0
+        ? ('홈 화면에 적용하기 (' + selectedCount + '개)')
+        : '고정 없이 적용하기';
+
+      ['all', 'light', 'climate', 'switch'].forEach(key => {
+        const btn = document.getElementById('pin-filter-' + key);
+        const active = state.pinFilter === key;
+        const isUnsupportedTab = key === 'climate' || key === 'switch';
+        btn.style.background = active ? (isUnsupportedTab ? 'var(--tds-chip)' : 'var(--tds-brand)') : 'var(--tds-surface)';
+        btn.style.color = active ? (isUnsupportedTab ? 'var(--tds-ink-secondary)' : 'var(--tds-on-brand)') : (isUnsupportedTab ? 'var(--tds-ink-muted)' : 'var(--tds-ink-secondary)');
+        btn.style.opacity = isUnsupportedTab && !active ? '0.65' : '1';
+      });
+
+      // Filter discovered devices
+      const filtered = discoveredEntries.filter(([, d]) => {
+        if (state.pinFilter !== 'all' && d.type !== state.pinFilter) return false;
+        if (state.pinSearch) {
+          const hay = (d.name + ' ' + d.room + ' ' + d.entityId + ' ' + d.categoryLabel).toLowerCase();
+          if (!hay.includes(state.pinSearch)) return false;
+        }
+        return true;
+      });
+
+      const listEl = document.getElementById('pin-devices-list');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="tds-card p-6 text-center space-y-1.5">
+            <div class="tds-t6 font-bold">표시할 디바이스가 없어요</div>
+            <div class="tds-t7" style="color: var(--tds-ink-muted);">검색어를 바꾸거나 설정의 디바이스 검색 필터를 확인해 보세요.</div>
+          </div>
+        `;
+        return;
+      }
+
+      // Group by room
+      const byRoom = {};
+      filtered.forEach(([id, d]) => {
+        if (!byRoom[d.room]) byRoom[d.room] = [];
+        byRoom[d.room].push([id, d]);
+      });
+
+      const showComingSoonBanner = state.pinFilter === 'climate' || state.pinFilter === 'switch';
+      const bannerHtml = showComingSoonBanner ? `
+        <div class="px-3.5 py-3 rounded-[16px] text-xs font-medium leading-relaxed" style="background: var(--tds-surface); color: var(--tds-ink-muted); border: var(--tds-card-border);">
+          현재는 <span class="font-bold" style="color: var(--tds-ink-secondary);">조명</span> 기기만 제어할 수 있어요. 냉난방 및 스위치 기기는 곧 지원될 예정이에요.
+        </div>
+      ` : '';
+
+      listEl.innerHTML = bannerHtml + Object.entries(byRoom).map(([room, entries]) => {
+        const rowsHtml = entries.map(([id, d], idx) => {
+          const isSupported = d.type === 'light';
+          const checked = isSupported && !!state.pinDraft[id];
+          const iconBg = checked ? 'var(--tds-brand-soft)' : 'var(--tds-chip)';
+          const iconColor = checked ? 'var(--tds-brand)' : 'var(--tds-ink-muted)';
+          const iconSvg = DEVICE_ICONS[d.icon] || DEVICE_ICONS.bulb;
+          const borderStyle = idx > 0 ? 'border-t' : '';
+
+          if (!isSupported) {
+            return `
+              <button type="button" disabled class="w-full text-left py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3 opacity-55 cursor-not-allowed ${borderStyle}" style="border-color: var(--tds-divider);">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0" style="background: var(--tds-chip); color: var(--tds-ink-muted);">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">${iconSvg}</svg>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="tds-t6 font-bold truncate" style="color: var(--tds-ink-secondary);">${d.name}</div>
+                    <div class="text-xs truncate" style="color: var(--tds-ink-muted);">${d.categoryLabel} · 곧 지원될 예정이에요</div>
+                  </div>
+                </div>
+                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0" style="background: var(--tds-chip); color: var(--tds-ink-muted);">지원 예정</span>
+              </button>
+            `;
+          }
+
+          const checkBg = checked ? 'var(--tds-brand)' : 'transparent';
+          const checkBorder = checked ? 'var(--tds-brand)' : 'var(--tds-divider)';
+
+          return `
+            <button type="button" onclick="toggleDraftPin('${id}')" class="w-full text-left py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3 cursor-pointer tds-press ${borderStyle}" style="border-color: var(--tds-divider);">
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0 transition-colors" style="background: ${iconBg}; color: ${iconColor};">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">${iconSvg}</svg>
+                </div>
+                <div class="min-w-0">
+                  <div class="tds-t6 font-bold truncate">${d.name}</div>
+                  <div class="text-xs truncate" style="color: var(--tds-ink-muted);">${d.categoryLabel} · <span class="font-mono">${d.entityId}</span></div>
+                </div>
+              </div>
+              <div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-colors" style="background: ${checkBg}; border: 2px solid ${checkBorder}; color: #FFFFFF;">
+                ${checked ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        return `
+          <div class="tds-card p-4 space-y-1">
+            <div class="flex items-center justify-between pb-1.5">
+              <span class="text-xs font-bold tracking-wide" style="color: var(--tds-ink-muted);">${room}</span>
+              <span class="text-xs font-semibold tds-tnum" style="color: var(--tds-ink-muted);">${entries.length}개</span>
+            </div>
+            ${rowsHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function applyPinnedDevices() {
+      const selectedIds = [];
+      Object.entries(state.devices).forEach(([id, d]) => {
+        d.pinned = !!state.pinDraft[id];
+        if (d.pinned) selectedIds.push(id);
+      });
+      if (selectedIds.length > 0) state.lastPinnedIds = selectedIds;
+      renderDevices();
+      closePinDevicesPage();
+      switchTab('home');
+    }
+
     function openEntityNote() {
-      switchTab('settings');
+      openPinDevicesPage();
     }
 
     function openHaModal() {
