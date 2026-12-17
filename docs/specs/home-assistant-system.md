@@ -1,7 +1,7 @@
 # Home Assistant System Specification (Backend / Headless Layer)
 
 > **Status**: In Implementation  
-> **Scope**: Headless Home Assistant integration (no Compose UI in this phase) strictly for **local home Wi-Fi**, covering bounded LAN auto-discovery, authentication, live entity discovery with editable wildcard/regex whitelist & blacklist filters, pin-triggered local display metadata, multi-server profiles, and light control.  
+> **Scope**: Headless Home Assistant integration (no Compose UI in this phase) strictly for **local home Wi-Fi**, covering bounded LAN auto-discovery, authentication, live entity discovery with editable wildcard/regex whitelist & blacklist filters, pin-triggered local display metadata, multi-server profiles, light control, and read-only weather observation & on-demand forecasts.  
 > **Domain Vocabulary**: [GLOSSARY.md](../../GLOSSARY.md)  
 > **Design Document**: [docs/design/home-assistant-system.md](../design/home-assistant-system.md)  
 > **Architecture Decision Records**:
@@ -69,7 +69,7 @@
 ### 3.4 Live Entity Discovery, Editable Whitelist/Blacklist Filters, Pin-Triggered Metadata & Profiles
 - **Live On-Demand Discovery (`fetchDiscoveredEntities()`)**:
   - Queries live states and Area/Device/Entity registries over WebSocket without writing unpinned entities to DataStore.
-  - Marks `SUPPORTED_CONTROL_DOMAINS` (`"light"`) with `isSupported = true` and other discovered domains with `isSupported = false` (for greyed-out UI buttons displaying their name and area).
+  - Marks `SUPPORTED_DOMAINS` (`{"light", "weather"}`) with `isSupported = true` and other discovered domains with `isSupported = false` (for greyed-out UI buttons displaying their name and area).
   - Sorts by `serverArea` ascending (`null`/blank last), then `serverName` ascending, then `entityId` ascending.
 - **Visibility & Editable Priority Whitelist / Blacklist Filtering**:
   1. **Registry Exclusions (Always Applied First)**: Excludes entities with `disabled_by != null`, `hidden_by != null`, or `entity_category` in `{"config", "diagnostic"}`.
@@ -81,7 +81,7 @@
      - **Regex**: Patterns wrapped in `/.../` (e.g., `/^sensor\.(temp|humidity)_living$/`) are compiled as regular expressions (`RegexOption.IGNORE_CASE`, evaluated via `containsMatchIn`); empty `//` or invalid regex syntax fails fast with `HaInvalidFilterPatternException`.
      - **Wildcard**: All other patterns use full-string glob wildcards (`*` = zero or more characters, `?` = single character); a bare domain token containing no `.`, `*`, or `?` (e.g., `"sensor"`) matches `"sensor.*"`.
   4. **Default Seeding & Public Viewing / Editing API**:
-     - Per-server profiles seed `whitelist = emptyList()` and `blacklist = HaDomainPolicy.DEFAULT_BLACKLIST` (the 22 passive/virtual domain patterns: `sensor.*`, `binary_sensor.*`, `sun.*`, `person.*`, `zone.*`, `weather.*`, `tts.*`, `stt.*`, `wake_word.*`, `conversation.*`, `ai_task.*`, `todo.*`, `calendar.*`, `persistent_notification.*`, `automation.*`, `script.*`, `update.*`, `event.*`, `image.*`, `camera.*`, `device_tracker.*`, `tag.*`).
+     - Per-server profiles seed `whitelist = emptyList()` and `blacklist = HaDomainPolicy.DEFAULT_BLACKLIST` (the 21 passive/virtual domain patterns: `sensor.*`, `binary_sensor.*`, `sun.*`, `person.*`, `zone.*`, `tts.*`, `stt.*`, `wake_word.*`, `conversation.*`, `ai_task.*`, `todo.*`, `calendar.*`, `persistent_notification.*`, `automation.*`, `script.*`, `update.*`, `event.*`, `image.*`, `camera.*`, `device_tracker.*`, `tag.*` — `weather.*` is excluded from the default blacklist so weather entities are discoverable by default). Existing saved profiles that already persisted `"weather.*"` in `discoveryBlacklist` are not silently overwritten; callers may update them via `setDiscoveryBlacklist` or override via `setDiscoveryWhitelist`.
      - Viewing (returns both lists together): `getDiscoveryFilterLists(): HaDiscoveryFilterLists` and `observeDiscoveryFilterLists(): Flow<HaDiscoveryFilterLists>` (`HaDiscoveryFilterLists(whitelist, blacklist)`).
      - Separate editing functions per list: `setDiscoveryWhitelist(patterns: List<String>): Result<Unit>` and `setDiscoveryBlacklist(patterns: List<String>): Result<Unit>` (trimming/dropping blank strings, validating all patterns atomically before persisting to the active Server profile).
 - **Pin-Triggered `{ name, area }` Storage & Unpin Retention**:
@@ -113,6 +113,34 @@
   - Enforces a **10-second timeout** (`HaControlException.CommandTimeout`) per WebSocket `call_service` request and maps HA `success: false` replies to `HaControlException.ServerRejected(code, remoteMessage)`.
   - Treats HA's `state_changed` WebSocket stream as the sole source of truth for reactive state.
 
-### 3.6 Verification & Diagnostic Logging
-- **Automated JVM Tests**: `MockWebServer` + coroutines test suite covering private-LAN URL validation, bounded mDNS discovery, OAuth2 loopback callback/exchange/refresh/revoke, encrypted DataStore persistence & Keystore failure recovery, lightweight WebSocket handshake + DHCP auto-heal + Wi-Fi recovery, live discovery wildcard/regex whitelist & blacklist filtering, pin-triggered `{ name, area }` import/retention/revert, and all `Light` commands/clamping/error paths.
+### 3.6 Weather Domain Model, Read-Only Observation & Periodic / On-Demand Forecasts
+- **Read-Only Contract (`HaWeatherRepository`)**:
+  - `weather.*` entities have no state-mutating control actions; the public interface exposes observation and periodic/on-demand forecast retrieval only.
+  - Reuses the active Server profile's `pinnedEntityIds` and pin-triggered local `{ name, area }` display metadata (`entityMetadata`), preserving user pin order and offline placeholders.
+- **Domain Model (`Weather`)**:
+  - `entityId: String`, `name: String`, `area: String?`
+  - `condition: WeatherCondition` (`CLEAR_NIGHT`, `CLOUDY`, `EXCEPTIONAL`, `FOG`, `HAIL`, `LIGHTNING`, `LIGHTNING_RAINY`, `PARTLY_CLOUDY`, `POURING`, `RAINY`, `SNOWY`, `SNOWY_RAINY`, `SUNNY`, `WINDY`, `WINDY_VARIANT`, `UNAVAILABLE`, `UNKNOWN`) + `rawCondition: String?`
+  - `isAvailable: Boolean` (`false` when HA state is `unavailable`, `unknown`, or missing/offline)
+  - Current measurements (all nullable; populated when provided by the HA integration): `temperature: Double?`, `temperatureUnit: String?`, `apparentTemperature: Double?`, `dewPoint: Double?`, `humidity: Double?`, `pressure: Double?`, `pressureUnit: String?`, `windSpeed: Double?`, `windSpeedUnit: String?`, `windBearing: Double?`, `windGustSpeed: Double?`, `cloudCoverage: Double?`, `uvIndex: Double?`, `visibility: Double?`, `visibilityUnit: String?`, `precipitationUnit: String?`, `ozone: Double?`
+  - `supportedForecastTypes: Set<WeatherForecastType>` derived from HA's `supported_features` bitmask (`1` → `DAILY`, `2` → `HOURLY`, `4` → `TWICE_DAILY`).
+  - `forecasts: Map<WeatherForecastType, WeatherForecast>` — in-memory forecast cache populated by the 10-minute periodic refresh and on-demand calls (empty until first fetch; never persisted to DataStore).
+- **Forecast Model (`WeatherForecast` & `WeatherForecastEntry`)**:
+  - `WeatherForecast(entries: List<WeatherForecastEntry>, fetchedAtEpochMs: Long)`
+  - `WeatherForecastEntry`: `datetime: String` (ISO-8601 timestamp), `condition: WeatherCondition`, `rawCondition: String?`, `temperature: Double?`, `tempLow: Double?`, `apparentTemperature: Double?`, `precipitation: Double?`, `precipitationProbability: Double?`, `humidity: Double?`, `pressure: Double?`, `windSpeed: Double?`, `windBearing: Double?`, `windGustSpeed: Double?`, `cloudCoverage: Double?`, `uvIndex: Double?`, `isDaytime: Boolean?` (populated for `TWICE_DAILY` entries).
+- **Observation, 10-Minute Periodic Refresh & On-Demand API**:
+  - `observePinnedWeather(): Flow<List<Weather>>` (in user `pinnedEntityIds` order, combining live `state_changed` conditions, persisted `{ name, area }`, and in-memory `forecasts`; projects missing/offline pinned `weather.*` entities as `WeatherCondition.UNAVAILABLE`).
+  - `observeWeather(entityId: String): Flow<Weather?>` (single `weather.*` entity stream using persisted `{ name, area }` if present or live `friendly_name`, plus cached `forecasts`).
+  - **10-Minute Periodic Refresh**: While `connectionState` is `ConnectionState.Connected` and at least one `weather.*` entity is pinned, `HaWeatherRepository` automatically refreshes forecasts for all pinned available `weather.*` entities (across their `supportedForecastTypes`) upon connect/pin and every **10 minutes** (`600_000 ms`, injectable for unit tests). Runs asynchronously outside the 3-step `auth_ok` handshake so it never delays `Connected`; per-entity failures are logged and retain the last cached forecast rather than clearing it. Clears the in-memory cache on sign-out / server switch.
+  - **On-Demand Refresh**:
+    - `suspend fun getForecast(entityId: String, type: WeatherForecastType): Result<WeatherForecast>` — fetches `weather.get_forecasts` (`service_data = { "entity_id": entityId, "type": type.wireValue }`, **`return_response = true`**), parses `result.response[entityId].forecast`, updates the in-memory cache, and returns the fresh `WeatherForecast`.
+    - `suspend fun refreshWeather(entityId: String): Result<Weather>` — refreshes all `supportedForecastTypes` for `entityId` on demand and returns the updated `Weather` snapshot.
+    - `suspend fun refreshPinnedWeather(): Result<Unit>` — refreshes all pinned available `weather.*` entities on demand.
+- **Validation & Error Contract**:
+  - On-demand calls fail fast locally with typed `HaControlException` (`Disconnected`, `EntityNotFound`, `EntityUnavailable`, `UnsupportedCapability` when `type !in supportedForecastTypes`) before sending WebSocket traffic.
+  - Enforces the **10-second timeout** (`HaControlException.CommandTimeout`) and maps HA `success: false` replies to `HaControlException.ServerRejected(code, remoteMessage)`.
+  - Deduplicates concurrent refreshes for the same `(entityId, type)` so an on-demand call overlapping the 10-minute tick does not issue duplicate WebSocket requests.
+  - Treats HA's `get_states` + `state_changed` WebSocket stream as the sole source of truth for current weather conditions.
+
+### 3.7 Verification & Diagnostic Logging
+- **Automated JVM Tests**: `MockWebServer` + coroutines test suite covering private-LAN URL validation, bounded mDNS discovery, OAuth2 loopback callback/exchange/refresh/revoke, encrypted DataStore persistence & Keystore failure recovery, lightweight WebSocket handshake + DHCP auto-heal + Wi-Fi recovery, live discovery wildcard/regex whitelist & blacklist filtering, pin-triggered `{ name, area }` import/retention/revert, all `Light` commands/clamping/error paths, and `Weather` state mapping, capability bitmask decoding, and on-demand `weather.get_forecasts` (`return_response: true`) parsing/validation/error paths.
 - **Structured Debug Diagnostics (`AppLogger`)**: Shared logger in `core/log/` gated on `ApplicationInfo.FLAG_DEBUGGABLE` (tag prefix `TossFront`, silent in release, `NoOpAppLogger` in unit tests) with `LogRedactor` scrubbing `access_token`, `refresh_token`, `code`, and Bearer tokens.

@@ -8,18 +8,19 @@
 
 ## Overview
 
-This document specifies the UI-free Home Assistant client subsystem for the Toss Front 1st Gen (`7"` `800x1280` stationary countertop Android 13 terminal) custom home launcher. It covers bounded local-network Server discovery via mDNS, offline-capable loopback OAuth2 authentication, a persistent auto-recovering WebSocket session, live on-demand Entity discovery filtered by a passive/virtual domain denylist, pin-triggered local `{ name, area }` display metadata with multi-server profile retention, and validated `Light` controls (power, brightness, white color temperature, and HS/RGB chromatic color).
+This document specifies the UI-free Home Assistant client subsystem for the Toss Front 1st Gen (`7"` `800x1280` stationary countertop Android 13 terminal) custom home launcher. It covers bounded local-network Server discovery via mDNS, offline-capable loopback OAuth2 authentication, a persistent auto-recovering WebSocket session, live on-demand Entity discovery filtered by editable per-Server whitelist/blacklist patterns (seeded with a 21-domain passive/virtual default blacklist), pin-triggered local `{ name, area }` display metadata with multi-server profile retention, validated `Light` controls (power, brightness, white color temperature, and HS/RGB chromatic color), and read-only `Weather` observation with on-demand forecasts (`daily`, `hourly`, `twice_daily`).
 
 Domain terminology follows [GLOSSARY.md](../../GLOSSARY.md). Foundational constraints are recorded in [0001-local-lan-only-and-same-origin-oauth.md](../../docs/adr/0001-local-lan-only-and-same-origin-oauth.md) and [0002-websocket-single-transport.md](../../docs/adr/0002-websocket-single-transport.md).
 
 ## The Problem
 
-Toss Front 1st Gen sits permanently on a countertop connected to home Wi-Fi and acts as an arm's-length household dashboard. Before building Jetpack Compose screens, the launcher needs an independent Android client layer that solves four domain problems specific to stationary local Home Assistant control:
+Toss Front 1st Gen sits permanently on a countertop connected to home Wi-Fi and acts as an arm's-length household dashboard. Before building Jetpack Compose screens, the launcher needs an independent Android client layer that solves five domain problems specific to stationary local Home Assistant control:
 
 1.  **Local-Only Discovery & DHCP Drift**: Home Assistant instances advertise `_home-assistant._tcp.` over mDNS, where deprecated TXT fields (`base_url`) can point to remote URLs and `.local` hostnames can fail standard Android DNS lookups. Home router reboots can also reassign a Server's LAN IPv4 address via DHCP while its 32-character `uuid` stays fixed.
 2.  **Offline-Capable Local OAuth2**: Home Assistant uses IndieAuth OAuth2, where custom URI schemes (`tossfront://...`) force the Home Assistant Server to fetch a public internet `client_id` webpage. Before a v1.0 GitHub release—and on isolated home Wi-Fi networks without internet access—authentication must succeed locally with zero external web dependencies.
-3.  **Live Entity Browsing vs. Local Pinned Display Customization**: When browsing available entities to pin, the user needs a live view of the Home Assistant Server's controllable appliances (including non-light domains rendered as disabled/greyed-out buttons) without clutter from hundreds of passive telemetry sensors or disk bloat from unpinned entities. Once an entity is explicitly pinned to the Home screen, users need to customize its display `name` and `area` locally (for example, in Korean) without modifying the Home Assistant Server or losing those edits across unpin/re-pin taps and server switches.
+3.  **Live Entity Browsing vs. Local Pinned Display Customization**: When browsing available entities to pin, the user needs a live view of the Home Assistant Server's controllable appliances and supported read-only integrations (including unsupported domains rendered as disabled/greyed-out buttons) without clutter from hundreds of passive telemetry sensors or disk bloat from unpinned entities. Once an entity is explicitly pinned to the Home screen, users need to customize its display `name` and `area` locally (for example, in Korean) without modifying the Home Assistant Server or losing those edits across unpin/re-pin taps and server switches.
 4.  **Multi-Mode Light Control**: Home Assistant `light.*` entities expose mutually exclusive white-temperature (`color_temp`) and chromatic (`hs`, `rgb`, `rgbw`, `rgbww`, `xy`) modes alongside `0..255` brightness values that must be validated, clamped, and translated cleanly for UI consumers.
+5.  **Read-Only Weather Observation & Modern Forecast Retrieval**: Home Assistant `weather.*` entities have no state-mutating control actions and expose current conditions in `get_states` / `state_changed`, while forecasts were removed from state attributes in Home Assistant 2024.3 and must be fetched via the `weather.get_forecasts` service with `return_response: true`, gated by each entity's `supported_features` bitmask.
 
 ## Goals
 
@@ -27,18 +28,20 @@ Toss Front 1st Gen sits permanently on a countertop connected to home Wi-Fi and 
 *   Validate manual Server URLs strictly against private/local LAN address ranges without external DNS lookups, and automatically heal DHCP IPv4 changes via mDNS `uuid` matching when reconnection fails.
 *   Authenticate via Home Assistant IndieAuth OAuth2 using an ephemeral `127.0.0.1` loopback HTTP callback listener (plus `completeOAuthFromCallbackUri` guarded by single-use state verification), persisting encrypted tokens via Android Keystore `AES/GCM/NoPadding`, silently refreshing expired access tokens, and revoking refresh tokens on sign-out.
 *   Maintain a single persistent `/api/websocket` session with lightweight startup (`get_config`, `get_states`, `subscribe_events("state_changed")`), Wi-Fi-aware exponential-backoff reconnection, and reactive `StateFlow<ConnectionState>`.
-*   Provide an on-demand live fetch (`fetchDiscoveredEntities()`) for the Entity Discovery page that queries current states plus Area/Device/Entity registries over WebSocket, filters out 22 passive/virtual domains and hidden/disabled/config/diagnostic entries, marks `light` as supported and other appliance domains as unsupported (for greyed-out UI buttons), and writes nothing to disk until an entity is pinned.
+*   Provide an on-demand live fetch (`fetchDiscoveredEntities()`) for the Entity Discovery page that queries current states plus Area/Device/Entity registries over WebSocket, applies registry exclusions plus editable per-Server wildcard/regex whitelist & blacklist rules (seeded with a 21-domain default blacklist that leaves `weather.*` discoverable), marks `light` and `weather` as supported and other domains as unsupported (for greyed-out UI buttons), and writes nothing to disk until an entity is pinned.
 *   Import `{ name, area }` into local storage strictly when an entity is pinned for the first time on a Server, retain saved `{ name, area }` across unpin/re-pin and server switches, support manual revert to current Server metadata via on-demand registry refetch (`reimportEntityMetadataFromServer`), and provide explicit `purgeServerProfile(serverId)` cleanup.
 *   Expose validated `Light` observation (`observePinnedLights()`, `observeLight(entityId)`) and control (`turnOn`, `turnOff`, `toggle`, `setBrightness`, `setColorTemperature`, `setHsColor`, `setRgbColor`) with range clamping, fast-fail typed `HaControlException` errors, and a 10-second WebSocket command timeout.
-*   Verify all protocol, storage, filtering, reconnection, and control paths through deterministic JVM unit tests (`MockWebServer` + coroutines test) without requiring physical hardware or UI.
+*   Expose read-only `Weather` observation (`observePinnedWeather()`, `observeWeather(entityId)`) reusing `pinnedEntityIds` and local `{ name, area }` metadata, combining live `state_changed` conditions with an in-memory forecast cache refreshed automatically every **10 minutes** (while connected with pinned weather entities) and **on demand** (`getForecast`, `refreshWeather`, `refreshPinnedWeather`) via `weather.get_forecasts` (`return_response = true`) validated against `supported_features`.
+*   Verify all protocol, storage, filtering, reconnection, light control, and weather observation/forecast paths through deterministic JVM unit tests (`MockWebServer` + coroutines test) without requiring physical hardware or UI.
 
 ## Non-Goals
 
-*   **Jetpack Compose UI**: No screens, bottom sheets, WebViews, or ViewModels are built in this phase.
+*   **Jetpack Compose UI**: No screens, bottom sheets, WebViews, or ViewModels are built in this phase (including weather UI cards/views).
 *   **Remote / Cloud Connectivity**: Nabu Casa URLs, public internet hostnames, dual internal/external roaming URLs, and untrusted self-signed TLS bypasses are out of scope.
 *   **Public `client_id` Hosting**: Custom URI scheme OAuth backed by a public GitHub Pages `client_id` HTML document is deferred until pre-v1.0 release preparation.
 *   **Long-Lived Access Token UI/API**: OAuth2 is the single supported authentication flow.
-*   **Non-Light Control Commands**: Non-denylisted domains other than `light.*` (such as `switch.*`, `climate.*`, `fan.*`, `cover.*`) are surfaced as `isSupported = false` entries only; their domain control commands belong to subsequent phases.
+*   **Other Domain Control Commands**: Domains other than `light.*` (controllable) and `weather.*` (read-only) — such as `switch.*`, `climate.*`, `fan.*`, `cover.*` — are surfaced as `isSupported = false` entries only; their domain controllers belong to subsequent phases.
+*   **Weather Controls & Forecast Disk Persistence**: `weather.*` is strictly read-only; no state-mutating commands and no forecast disk caching in DataStore are included (forecasts are held in memory and refreshed every 10 minutes and on demand).
 *   **Advanced Light Effects**: Light effects, flash modes, and custom transition durations are excluded from this round.
 
 ## Open Questions
@@ -79,18 +82,25 @@ None — all architectural and scope decisions are resolved.
 *   **When**: Wi-Fi drops and returns (`ConnectivityManager` reports `TRANSPORT_WIFI` regained), and the initial WebSocket reconnect to `192.168.1.50:8123` fails.
 *   **Then**: `connectionState` transitions to `Reconnecting`; the session manager runs a bounded (<=10s) mDNS lookup matching `uuid == "a1b2..."`, updates the saved URL to `http://192.168.1.62:8123`, refreshes the expired OAuth access token via `POST /auth/token` using the persisted `clientId`, authenticates the new WebSocket, runs the 3-step state resync (`get_config`, `get_states`, `subscribe_events("state_changed")`), and returns to `ConnectionState.Connected`.
 
+### CUJ 5: Read-Only Weather Observation, 10-Minute Auto-Refresh & On-Demand Forecast Retrieval
+
+*   **Given**: The Server exposes `weather.forecast_home` (`state = "partlycloudy"`, `temperature = 21.5`, `temperature_unit = "°C"`, `humidity = 58`, `supported_features = 3` — daily + hourly forecasts supported, twice-daily unsupported).
+*   **When**: A caller fetches discovered entities via `fetchDiscoveredEntities()`, pins `weather.forecast_home` via `pinEntity("weather.forecast_home")`, subscribes to `observePinnedWeather()`, waits 10 minutes, manually calls `refreshWeather("weather.forecast_home")` / `getForecast("weather.forecast_home", WeatherForecastType.DAILY)`, and calls `getForecast("weather.forecast_home", WeatherForecastType.TWICE_DAILY)`.
+*   **Then**: `fetchDiscoveredEntities()` returns `weather.forecast_home` with `isSupported = true`; `observePinnedWeather()` emits a read-only `Weather` snapshot with `condition = WeatherCondition.PARTLY_CLOUDY`, current measurements updating live from `state_changed`, `supportedForecastTypes = setOf(DAILY, HOURLY)`, and in-memory `forecasts` populated on pin/connect and refreshed automatically every 10 minutes; on-demand `refreshWeather` / `getForecast(..., DAILY)` sends `call_service` (`weather.get_forecasts`, `type = "daily"`, `return_response = true`), updates the in-memory cache with a fresh `fetchedAtEpochMs`, and returns the parsed `WeatherForecast`; and `getForecast(..., TWICE_DAILY)` fails fast locally with `HaControlException.UnsupportedCapability` without sending WebSocket traffic.
+
 ## Technical Plan (Architecture)
 
 ### Component Boundaries
 
-`AppContainer` (owned by `TossFrontLauncherApp`) wires internal infrastructure through plain constructor injection and exposes three public interfaces separating platform connectivity, cross-domain entity discovery/pinning/metadata, and `Light`-specific control:
+`AppContainer` (owned by `TossFrontLauncherApp`) wires internal infrastructure through plain constructor injection and exposes four public interfaces separating platform connectivity, cross-domain entity discovery/pinning/metadata, `Light`-specific control, and read-only `Weather` observation & forecasts:
 
 ```mermaid
 flowchart TD
     App["TossFrontLauncherApp / AppContainer"]
     CM["HaConnectionManager (Discovery, OAuth2, Session, Profiles)"]
-    ER["HaEntityRegistryRepository (Live Discovery Fetch, Pins, Local Name/Area)"]
+    ER["HaEntityRegistryRepository (Live Discovery Fetch, Filters, Pins, Local Name/Area)"]
     LC["HaLightController (Pinned Light Flows & Validated Light Commands)"]
+    WR["HaWeatherRepository (Read-Only Pinned Weather Flows & On-Demand Forecasts)"]
 
     NSD["NsdDiscoveryEngine (_home-assistant._tcp.)"]
     URL["LanUrlValidator (RFC1918 / Loopback / .local)"]
@@ -103,6 +113,7 @@ flowchart TD
     App --> CM
     App --> ER
     App --> LC
+    App --> WR
 
     CM --> NSD
     CM --> URL
@@ -115,7 +126,10 @@ flowchart TD
     ER --> STORE
 
     LC --> WS
-    LC --> ER
+    LC --> STORE
+
+    WR --> WS
+    WR --> STORE
 
     CM -.-> LOG
     WS -.-> LOG
@@ -162,17 +176,18 @@ flowchart TD
     3. **Manual Revert to Server Defaults**: `HaEntityRegistryRepository.reimportEntityMetadataFromServer(entityId)` is called by the user to overwrite an entity's saved local `{ name, area }` with current Home Assistant Server values.
 *   **Reconnection & DHCP Auto-Heal**: On unexpected socket close or failure, transitions to `ConnectionState.Reconnecting(serverUrl, attempt, nextRetryMs, reason)`. Retries with exponential backoff (`min(30_000, 1_000 * 2^(attempt-1))` with `±20%` jitter), short-circuiting the timer immediately when `WifiNetworkMonitor` reports `TRANSPORT_WIFI` regained. If a connection attempt fails with a TCP connect/timeout error and `activeSession.mdnsUuid != null`, runs a <=10-second mDNS scan for `uuid == activeSession.mdnsUuid`; if resolved to a different LAN IPv4 URL, updates `activeSession.baseUrl` and `PersistedServerProfile.lastKnownUrl` and reconnects immediately. Explicit `auth_invalid` (after one token refresh attempt) or HTTP `400`/`401` on `refresh_token` transitions to terminal `ConnectionState.AuthFailed`.
 
-### Domain Denylist, Live Discovery vs. Pin-Triggered Local `{ name, area }`, & Light Mapping
+### Domain Filter Policy, Live Discovery vs. Pin-Triggered Local `{ name, area }`, Light Control & Read-Only Weather
 
-*   **Domain Denylist (`HaDomainPolicy.EXCLUDED_DOMAINS`)**:
-    `sensor`, `binary_sensor`, `sun`, `person`, `zone`, `weather`, `tts`, `stt`, `wake_word`, `conversation`, `ai_task`, `todo`, `calendar`, `persistent_notification`, `automation`, `script`, `update`, `event`, `image`, `camera`, `device_tracker`, `tag`.
-    *   `SUPPORTED_CONTROL_DOMAINS = setOf("light")`.
-    *   **Live Entity Discovery (`fetchDiscoveredEntities()`)**: Filters the live `fetchRegistrySnapshot()` result to entities whose domain prefix (`entityId.substringBefore('.')`) is **not** in `EXCLUDED_DOMAINS` and whose `entity_registry` entry (if present) has `disabled_by == null`, `hidden_by == null`, and `entity_category !in setOf("config", "diagnostic")`. Resolves `serverName` (`friendly_name` trimmed if non-blank else `entityId`) and `serverArea` (`entityRegistry.area_id ?: deviceRegistry[entityRegistry.device_id]?.area_id` → `areaRegistry[areaId]?.name`). Emits `HaDiscoveredEntity(entityId, domain, serverName, serverArea, rawState, isAvailable, isSupported = domain in SUPPORTED_CONTROL_DOMAINS, isPinned = entityId in pinnedEntityIds)` sorted by `serverArea` ascending (case-insensitive, `null`/blank last), then `serverName` ascending (case-insensitive), then `entityId` ascending.
+*   **Domain Policy (`HaDomainPolicy`)**:
+    *   `EXCLUDED_DOMAINS` (21 passive/virtual domains, seeded as `DEFAULT_BLACKLIST = EXCLUDED_DOMAINS.map { "$it.*" }`):
+        `sensor`, `binary_sensor`, `sun`, `person`, `zone`, `tts`, `stt`, `wake_word`, `conversation`, `ai_task`, `todo`, `calendar`, `persistent_notification`, `automation`, `script`, `update`, `event`, `image`, `camera`, `device_tracker`, `tag`. (`weather` is omitted from `EXCLUDED_DOMAINS` / `DEFAULT_BLACKLIST` so `weather.*` entities are discoverable by default; existing saved profiles that previously persisted `"weather.*"` in `discoveryBlacklist` are left untouched and may be edited via `setDiscoveryBlacklist` or overridden via `setDiscoveryWhitelist`.)
+    *   `SUPPORTED_DOMAINS = setOf("light", "weather")`. `isSupportedDomain(domain)` returns `domain in SUPPORTED_DOMAINS`.
+    *   **Live Entity Discovery (`fetchDiscoveredEntities()`)**: Filters the live `fetchRegistrySnapshot()` result by applying registry exclusions (`disabled_by == null`, `hidden_by == null`, `entity_category !in setOf("config", "diagnostic")`) followed by the active Server profile's priority `discoveryWhitelist` (overrides blacklist) and `discoveryBlacklist` (wildcard globs and `/regex/` patterns). Resolves `serverName` (`friendly_name` trimmed if non-blank else `entityId`) and `serverArea` (`entityRegistry.area_id ?: deviceRegistry[entityRegistry.device_id]?.area_id` → `areaRegistry[areaId]?.name`). Emits `HaDiscoveredEntity(entityId, domain, serverName, serverArea, rawState, isAvailable, isSupported = HaDomainPolicy.isSupportedDomain(domain), isPinned = entityId in pinnedEntityIds)` sorted by `serverArea` ascending (case-insensitive, `null`/blank last), then `serverName` ascending (case-insensitive), then `entityId` ascending.
 *   **Pin-Triggered `{ name, area }` Import & Unpin Retention**:
     *   When `pinEntity(entityId)` or `setPinnedEntityIds(entityIds)` adds one or more newly pinned entity IDs, any `entityId` **absent** from `PersistedServerProfile.entityMetadata` imports `{ name = serverName, area = serverArea }` (from the latest in-memory discovery snapshot, or via an on-demand `fetchRegistrySnapshot()` if uncached, falling back to `{ name = liveState.friendlyName ?: entityId, area = null }` if disconnected) into `PersistedServerProfile.entityMetadata[entityId]`.
     *   If `entityId` **already** exists in `PersistedServerProfile.entityMetadata`, pinning does **not** overwrite its stored `{ name, area }`.
     *   Unpinning (`unpinEntity` or removing from `setPinnedEntityIds`) updates `pinnedEntityIds` only and **retains** `PersistedServerProfile.entityMetadata[entityId]` so accidental unpin-and-re-pin actions preserve custom local names and areas.
-    *   `observePinnedEntities(): Flow<List<HaPinnedEntitySummary>>` and `HaLightController.observePinnedLights(): Flow<List<Light>>` preserve the exact user order in `pinnedEntityIds`, combining live `state_changed` state from `HaWebSocketSession` with persisted `entityMetadata[entityId]` (emitting `UNAVAILABLE` / `isAvailable = false` when an entity is absent from `get_states` or disconnected, so pinned Home cards never vanish during integration reloads).
+    *   `observePinnedEntities(): Flow<List<HaPinnedEntitySummary>>`, `HaLightController.observePinnedLights(): Flow<List<Light>>`, and `HaWeatherRepository.observePinnedWeather(): Flow<List<Weather>>` preserve the exact user order in `pinnedEntityIds`, combining live `state_changed` state from `HaWebSocketSession` with persisted `entityMetadata[entityId]` (emitting `UNAVAILABLE` / `isAvailable = false` when an entity is absent from `get_states` or disconnected, so pinned Home cards never vanish during integration reloads).
 *   **Light Mapping & Command Rules**:
     *   `powerState`: `"on"` → `ON`, `"off"` → `OFF`, `"unavailable"` / `"unknown"` / missing → `UNAVAILABLE`.
     *   `supportsBrightness`: `supported_color_modes` intersects `{"brightness", "color_temp", "hs", "xy", "rgb", "rgbw", "rgbww", "white"}`.
@@ -181,6 +196,13 @@ flowchart TD
     *   `supportsColor`: `supported_color_modes` intersects `{"hs", "rgb", "rgbw", "rgbww", "xy"}`. Exposes both `hsColor: HsColor?` (`hue: 0f..360f`, `saturation: 0f..100f`) and `rgbColor: RgbColor?` (`0..255` per channel; HA reports unscaled chromaticity in `rgb_color` while dimming is tracked separately in `brightnessPercent`).
     *   `activeColorMode`: `"onoff"` → `ON_OFF`; `"brightness"` / `"white"` → `BRIGHTNESS`; `"color_temp"` → `COLOR_TEMP`; `"hs"` / `"rgb"` / `"rgbw"` / `"rgbww"` / `"xy"` → `COLOR`; else `UNKNOWN`.
     *   **Validation & Timeouts**: Commands verify `ConnectionState.Connected` (`HaControlException.Disconnected`), entity presence in live `light.*` states (`HaControlException.EntityNotFound`), `powerState != UNAVAILABLE` (`HaControlException.EntityUnavailable`), and required capability flag (`HaControlException.UnsupportedCapability`) before transmitting. Each `call_service` frame awaits its matching `result` frame up to `10_000 ms` (`HaControlException.CommandTimeout`), mapping `success == false` to `HaControlException.ServerRejected(code, message)`.
+*   **Read-Only Weather Mapping, 10-Minute Periodic Refresh & On-Demand Forecasts (`HaWeatherRepository`)**:
+    *   **Strictly Read-Only**: `weather.*` has no state-mutating commands; `HaWeatherRepository` exposes `observePinnedWeather()`, `observeWeather(entityId)`, `getForecast(entityId, type)`, `refreshWeather(entityId)`, and `refreshPinnedWeather()`.
+    *   **Condition Mapping (`WeatherCondition`)**: Maps HA `state` strings (`clear-night`, `cloudy`, `exceptional`, `fog`, `hail`, `lightning`, `lightning-rainy`, `partlycloudy`, `pouring`, `rainy`, `snowy`, `snowy-rainy`, `sunny`, `windy`, `windy-variant`) to typed enum values; `"unavailable"` / `"unknown"` / missing maps to `UNAVAILABLE` (`isAvailable = false`); unrecognized non-blank strings map to `UNKNOWN` (`isAvailable = true`) while preserving `rawCondition`.
+    *   **Current Measurements**: Decodes `HaWeatherAttributesDto` (`friendly_name`, `temperature`, `temperature_unit`, `apparent_temperature`, `dew_point`, `humidity`, `pressure`, `pressure_unit`, `wind_speed`, `wind_speed_unit`, `wind_bearing`, `wind_gust_speed`, `cloud_coverage`, `uv_index`, `visibility`, `visibility_unit`, `precipitation_unit`, `ozone`, `supported_features`) into nullable fields on `Weather`, preserving HA's reported units as-is.
+    *   **Forecast Capability Bitmask**: Decodes `supported_features` using Home Assistant's `WeatherEntityFeature` flags (`1` → `DAILY`, `2` → `HOURLY`, `4` → `TWICE_DAILY`) into `supportedForecastTypes: Set<WeatherForecastType>`.
+    *   **10-Minute Periodic Refresh + In-Memory Forecast Cache**: `DefaultHaWeatherRepository` runs a background coroutine loop (in `appScope`) observing `wsSession.connectionState` and pinned `weather.*` entity IDs. While `ConnectionState.Connected` and at least one `weather.*` entity is pinned, it fetches `weather.get_forecasts` (`return_response = true`) across each pinned available entity's `supportedForecastTypes` immediately on connect/pin and every **10 minutes** (`600_000 ms`, injectable for virtual-time tests), updating an in-memory `MutableStateFlow<Map<String, Map<WeatherForecastType, WeatherForecast>>>` surfaced on `Weather.forecasts`. The loop runs asynchronously outside the 3-step `auth_ok` handshake so it never delays `Connected`; per-entity failures are logged and retain the previous cached forecast; the cache is cleared on sign-out / server switch; and concurrent refreshes for the same `(entityId, type)` are deduplicated.
+    *   **On-Demand `getForecast` / `refreshWeather` / `refreshPinnedWeather`**: Validates `ConnectionState.Connected` (`Disconnected`), `weather.*` presence in live states (`EntityNotFound`), `isAvailable` (`EntityUnavailable`), and `type in supportedForecastTypes` (`UnsupportedCapability`) before sending WebSocket `call_service` (`domain = "weather"`, `service = "get_forecasts"`, `service_data = { "entity_id": entityId, "type": type.wireValue }`, `return_response = true`) via `HaWebSocketSession.callServiceWithResponse(...)` (10-second `CommandTimeout`). Decodes `result.response[entityId].forecast` into `WeatherForecast(entries, fetchedAtEpochMs)` (mapping each entry's `datetime`, `condition`, `temperature`, `templow`, `apparent_temperature`, `precipitation`, `precipitation_probability`, `humidity`, `pressure`, `wind_speed`, `wind_bearing`, `wind_gust_speed`, `cloud_coverage`, `uv_index`, and `is_daytime`) and updates the in-memory cache. Forecasts are never persisted to DataStore.
 
 ## Alternatives Considered
 
@@ -214,11 +236,17 @@ flowchart TD
 *   **Cons**: Connecting the launcher temporarily to a second development or test Home Assistant instance wipes custom Korean names, Areas, and Pinned Entities configured for the primary home Server.
 *   **Reason for Rejection**: Rejected by author: retaining profiles per `serverId` alongside an explicit `purgeServerProfile(serverId)` function preserves customizations across server switches while bounding disk growth.
 
-### Alternative F: Domain Allowlist or Unfiltered All-Domains vs. Passive/Virtual Domain Denylist
+### Alternative F: Domain Allowlist or Unfiltered All-Domains vs. Editable Whitelist/Blacklist Seeded with Passive/Virtual Defaults
 
 *   **Pros**: Strict allowlist blocks all non-appliance domains; unfiltered discovery requires zero domain list maintenance.
 *   **Cons**: A strict allowlist silently drops uncommon controllable hardware domains (such as `siren.*` or `lawn_mower.*`), whereas unfiltered discovery floods the entity picker with hundreds of `sensor.*` / `binary_sensor.*` readings and virtual `sun.sun` / `zone.home` entities.
-*   **Reason for Rejection**: Rejected by author: a domain denylist dropping passive telemetry (`sensor`, `binary_sensor`) and virtual system domains shrinks the list to actionable appliances without hiding uncommon hardware domains.
+*   **Reason for Rejection**: Rejected by author: editable per-Server wildcard/regex whitelist and blacklist rules seeded with a 21-domain default blacklist (leaving `weather.*` discoverable) shrink the list to actionable appliances and supported read-only integrations without locking out custom entities.
+
+### Alternative G: Persistent `weather/subscribe_forecast` Subscriptions vs. 10-Minute Periodic + On-Demand `weather.get_forecasts`
+
+*   **Pros**: `weather/subscribe_forecast` pushes forecast updates automatically over WebSocket whenever the integration refreshes its forecast data.
+*   **Cons**: Requires managing per-entity, per-forecast-type WebSocket subscription IDs, unsubscribing on unpin, and re-subscribing inside the WebSocket session on every reconnect; meanwhile, Home Assistant 2024.3 removed the legacy `forecast` state attribute altogether.
+*   **Reason for Rejection**: Rejected by author: polling `weather.get_forecasts` (`return_response = true`) every 10 minutes for pinned weather entities plus supporting immediate on-demand refreshes keeps the WebSocket session protocol simple, leaves `auth_ok` lightweight, and guarantees predictable freshness on a countertop display.
 
 --------------------------------------------------------------------------------
 
@@ -246,18 +274,19 @@ flowchart TD
 
 ### Future Improvements
 
-*   **Domain Controllers for Additional Appliances**: Add `HaSwitchController` and `HaClimateController` alongside `HaLightController` and add `"switch"` and `"climate"` to `HaDomainPolicy.SUPPORTED_CONTROL_DOMAINS`.
+*   **Domain Controllers for Additional Appliances**: Add `HaSwitchController` and `HaClimateController` alongside `HaLightController` and add `"switch"` and `"climate"` to `HaDomainPolicy.SUPPORTED_DOMAINS`.
 *   **Pre-v1.0 Public `client_id` & Remote Access Review**: Re-evaluate hosted GitHub Pages `client_id` metadata if external URL support is introduced prior to v1.0 release.
 
 --------------------------------------------------------------------------------
 
 ## Detailed Implementation Plan
 
-Work is organized into four sequential, buildable phases inside a single unified file inventory:
+Work is organized into five sequential, buildable phases inside a single unified file inventory:
 1. **Phase A (Build, Manifest & Core Infrastructure)**: Files 1–10 (`./gradlew :app:assembleDebug` compiles clean).
 2. **Phase B (Domain Models, URL Validation, Discovery & Encrypted Store)**: Files 11–20 + Tests 28–30.
 3. **Phase C (Loopback OAuth2 & Persistent WebSocket Session)**: Files 21–24 + Test 31.
 4. **Phase D (Public Service Implementations, Pin-Triggered Metadata & Light Control)**: Files 25–27 + Tests 32–33.
+5. **Phase E (Read-Only Weather Integration & On-Demand Forecasts)**: Files 34–37 + updates to Files 9, 12, 23, 24.
 
 ### Target Files to Create/Modify
 
@@ -330,7 +359,7 @@ Work is organized into four sequential, buildable phases inside a single unified
     *   `@Serializable data class EntityDisplayMetadata(val name: String, val area: String?)`
     *   `data class HaDiscoveredEntity(val entityId: String, val domain: String, val serverName: String, val serverArea: String?, val rawState: String, val isAvailable: Boolean, val isSupported: Boolean, val isPinned: Boolean)` (live Server values for the Entity Discovery page)
     *   `data class HaPinnedEntitySummary(val entityId: String, val domain: String, val name: String, val area: String?, val rawState: String, val isAvailable: Boolean, val isSupported: Boolean)` (Home page projection combining live `state_changed` with persisted `{ name, area }`, including greyed-out unsupported domains)
-    *   `object HaDomainPolicy` holding `EXCLUDED_DOMAINS` (the 22 passive/virtual domains listed in Technical Plan), `SUPPORTED_CONTROL_DOMAINS = setOf("light")`, and `fun isDiscoveryEligible(entityId: String, disabledBy: String?, hiddenBy: String?, entityCategory: String?): Boolean`.
+    *   `object HaDomainPolicy` holding `EXCLUDED_DOMAINS` (the 21 passive/virtual domains listed in Technical Plan, mapped to `DEFAULT_BLACKLIST`), `SUPPORTED_DOMAINS = setOf("light", "weather")`, wildcard/regex pattern compilation & validation, and `isDiscoveryEligible(...)`.
 
 #### 13. `app/src/main/java/com/jwwhangbo/tossfront_custom_launcher/ha/model/LightModels.kt` (Create)
 
@@ -439,17 +468,37 @@ Work is organized into four sequential, buildable phases inside a single unified
 #### 32. `app/src/test/java/com/jwwhangbo/tossfront_custom_launcher/ha/HaWebSocketAndRegistryTest.kt` (Create)
 
 *   **Type / Scope**: Unit Test Suite — WebSocket Session, Live Discovery Fetch & Pin-Triggered Metadata
-*   **Proposed Changes**: Against `MockWebServer` WebSocket endpoints, verify: pre-auth expired token refresh, lightweight 3-step `auth_ok` handshake (`get_config`, `get_states`, `subscribe_events("state_changed")` with **zero** registry queries or `{ name, area }` writes on connect), `fetchDiscoveredEntities()` querying states + 3 registries on demand and applying the 22-domain denylist + `hidden_by`/`disabled_by`/`config`/`diagnostic` filter + device-to-entity Area inheritance without persisting unpinned items, `pinEntity` importing `{ name, area }` on first pin, `unpinEntity` + re-pinning preserving custom `updateEntityMetadata` edits, `reimportEntityMetadataFromServer` triggering on-demand registry refetch and restoring server defaults, exponential backoff + `WifiNetworkMonitor` immediate reconnect, DHCP IP drift healing via `mdnsUuid`, and terminal `AuthFailed` stopping retries on `auth_invalid`.
+*   **Proposed Changes**: Against `MockWebServer` WebSocket endpoints, verify: pre-auth expired token refresh, lightweight 3-step `auth_ok` handshake (`get_config`, `get_states`, `subscribe_events("state_changed")` with **zero** registry queries or `{ name, area }` writes on connect), `fetchDiscoveredEntities()` querying states + 3 registries on demand and applying editable whitelist/blacklist filters (seeded with the 21-domain default blacklist leaving `weather.*` discoverable) + `hidden_by`/`disabled_by`/`config`/`diagnostic` filter + device-to-entity Area inheritance without persisting unpinned items, `pinEntity` importing `{ name, area }` on first pin, `unpinEntity` + re-pinning preserving custom `updateEntityMetadata` edits, `reimportEntityMetadataFromServer` triggering on-demand registry refetch and restoring server defaults, exponential backoff + `WifiNetworkMonitor` immediate reconnect, DHCP IP drift healing via `mdnsUuid`, and terminal `AuthFailed` stopping retries on `auth_invalid`.
 
 #### 33. `app/src/test/java/com/jwwhangbo/tossfront_custom_launcher/ha/HaLightControllerTest.kt` (Create)
 
 *   **Type / Scope**: Unit Test Suite — Light Mapping, Clamping & Command Validation
 *   **Proposed Changes**: Verify `Light` capability derivation (`onoff`, `brightness`, `color_temp` with Kelvin and legacy mired fallback, chromatic `hs`/`rgb`/`rgbw`/`rgbww`/`xy` exposing both `HsColor` and `RgbColor`), user pin-order preservation in `observePinnedLights()` (including offline pinned placeholders as `UNAVAILABLE`), `turnOn`/`turnOff`/`toggle`, `setBrightness(0)` dispatching `light.turn_off`, `1..100%` ↔ `1..255` rounding (`1/255 -> 1%`), Kelvin and RGB/HS range clamping, mutually exclusive `service_data` payloads, `state_changed` as sole state source of truth, fast-fail errors (`Disconnected`, `EntityNotFound`, `EntityUnavailable`, `UnsupportedCapability`), `ServerRejected` mapping, and 10-second `CommandTimeout`.
 
+#### 34. `app/src/main/java/com/jwwhangbo/tossfront_custom_launcher/ha/model/WeatherModels.kt` (Create)
+
+*   **Type / Scope**: Read-Only Weather & Forecast Domain Models
+*   **Proposed Changes**: Define `enum class WeatherCondition` (all 15 HA standard conditions + `UNAVAILABLE`, `UNKNOWN`, with `fromHaState(raw: String?)` helper), `enum class WeatherForecastType(val wireValue: String, val featureBit: Int)` (`DAILY("daily", 1)`, `HOURLY("hourly", 2)`, `TWICE_DAILY("twice_daily", 4)`), `data class WeatherForecast(val entries: List<WeatherForecastEntry>, val fetchedAtEpochMs: Long)`, `data class Weather(...)` (identity, local `{ name, area }`, `condition`, `rawCondition`, `isAvailable`, nullable current measurement fields + units, `supportedForecastTypes: Set<WeatherForecastType>`, and `forecasts: Map<WeatherForecastType, WeatherForecast>`), and `data class WeatherForecastEntry(...)` (`datetime`, `condition`, `rawCondition`, temperature/high/low/apparent, precipitation & probability, humidity, pressure, wind, cloud coverage, UV index, `isDaytime`).
+
+#### 35. `app/src/main/java/com/jwwhangbo/tossfront_custom_launcher/ha/api/HaWeatherRepository.kt` (Create)
+
+*   **Type / Scope**: Public Read-Only Weather Observation & Periodic/On-Demand Forecast Interface
+*   **Proposed Changes**: Declare `fun observePinnedWeather(): Flow<List<Weather>>` (ordered pinned `weather.*` entities with persisted `{ name, area }` and cached `forecasts`), `fun observeWeather(entityId: String): Flow<Weather?>`, `suspend fun getForecast(entityId: String, type: WeatherForecastType): Result<WeatherForecast>`, `suspend fun refreshWeather(entityId: String): Result<Weather>`, and `suspend fun refreshPinnedWeather(): Result<Unit>`. Exposes zero state-mutating control methods.
+
+#### 36. `app/src/main/java/com/jwwhangbo/tossfront_custom_launcher/ha/internal/DefaultHaWeatherRepository.kt` (Create)
+
+*   **Type / Scope**: `HaWeatherRepository` Implementation
+*   **Proposed Changes**: Project live `weather.*` states from `HaWebSocketSession.states`, persisted `{ name, area }` from `HaLocalStore`, and the in-memory `forecastCache` into `Weather` instances for `observePinnedWeather()` (in user pin order, rendering offline/missing pinned weather entities as `WeatherCondition.UNAVAILABLE`) and `observeWeather(entityId)`. Run a background 10-minute periodic refresh coroutine (injectable `refreshIntervalMs = 600_000L` and `clockMs`) active only while `ConnectionState.Connected` and at least one `weather.*` entity is pinned, deduplicating concurrent `(entityId, type)` fetches, retaining prior cached forecasts on transient errors, and clearing cache on sign-out / server switch. Implement on-demand `getForecast`, `refreshWeather`, and `refreshPinnedWeather` with pre-flight checks (`Disconnected`, `EntityNotFound`, `EntityUnavailable`, `UnsupportedCapability`), calling `HaWebSocketSession.callServiceWithResponse(domain = "weather", service = "get_forecasts", serviceData = { "entity_id": entityId, "type": type.wireValue })` and decoding `result.response[entityId].forecast`. Also wire `haWeatherRepository: HaWeatherRepository` in `AppContainer.kt` (File 9), remove `"weather"` from `HaDomainPolicy.EXCLUDED_DOMAINS` and update `SUPPORTED_DOMAINS = setOf("light", "weather")` in `HaEntityModels.kt` (File 12), add `HaWeatherAttributesDto` and `HaWeatherForecastEntryDto` in `HaWsWireModels.kt` (File 23), and add `callServiceWithResponse(...)` (`return_response = true`) in `HaWebSocketSession.kt` (File 24).
+
+#### 37. `app/src/test/java/com/jwwhangbo/tossfront_custom_launcher/ha/HaWeatherRepositoryTest.kt` (Create)
+
+*   **Type / Scope**: Unit Test Suite — Read-Only Weather Observation, 10-Minute Periodic Refresh & On-Demand Forecasts
+*   **Proposed Changes**: Verify `Weather` condition mapping (all standard HA conditions, `unavailable`/`unknown` → `UNAVAILABLE`, unrecognized string → `UNKNOWN` with `rawCondition`), current measurement/unit decoding, `supported_features` bitmask decoding (`1`, `2`, `4`, combinations, and `0`), user pin-order preservation in `observePinnedWeather()` (including offline pinned placeholders and local `{ name, area }` overrides), live `state_changed` updates, 10-minute periodic refresh firing on connect/pin and every 10 virtual minutes (stopping when disconnected or unpinned, retaining last cache on transient failure, clearing cache on sign-out), on-demand `getForecast` / `refreshWeather` / `refreshPinnedWeather` sending `weather.get_forecasts` with `return_response = true` and updating `Weather.forecasts`, concurrent refresh deduplication, fast-fail errors (`Disconnected`, `EntityNotFound`, `EntityUnavailable`, `UnsupportedCapability`), `ServerRejected`, and 10-second `CommandTimeout`. Also verify `weather.*` is discoverable by default (`isSupported = true`) in `HaWebSocketAndRegistryTest`.
+
 ### Verification Plan
 
 *   **Compilation & Manifest/Resource Merge**: `./gradlew :app:assembleDebug :app:compileDebugUnitTestKotlin` must exit `0` with zero warnings treated as errors.
-*   **Unit & Protocol Test Suite**: `./gradlew :app:testDebugUnitTest` must pass 100% of test cases across `LanUrlValidatorTest`, `NsdDiscoveryEngineTest`, `HaOAuthAndStoreTest`, `HaWebSocketAndRegistryTest`, and `HaLightControllerTest`.
+*   **Unit & Protocol Test Suite**: `./gradlew :app:testDebugUnitTest` must pass 100% of test cases across `LanUrlValidatorTest`, `NsdDiscoveryEngineTest`, `HaOAuthAndStoreTest`, `HaWebSocketAndRegistryTest`, `HaLightControllerTest`, and `HaWeatherRepositoryTest`.
 *   **Static Analysis & Linting**: `./gradlew :app:lintDebug` must exit `0` with no new network security, backup rule, or API level (`minSdk = 33`) errors.
 *   **Release R8 Optimization Check**: `./gradlew :app:assembleRelease` (unsigned/debug-keyed packaging check) must verify that `kotlinx.serialization` generated serializers and OkHttp WebSocket classes shrink/optimize cleanly under `app/build.gradle.kts`'s `optimization` block.
 

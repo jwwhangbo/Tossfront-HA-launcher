@@ -19,7 +19,7 @@ A named room or physical zone in the home used to organize **Entities**, importe
 _Avoid_: Room, zone, group
 
 **Entity**:
-An individual addressable point of state and control on a **Server** (such as a **Light**), optionally associated with an **Area**.
+An individual addressable point of state (and optionally control) on a **Server** (such as a **Light** or **Weather**), optionally associated with an **Area**.
 _Avoid_: Device, accessory, appliance, widget
 
 **Pinned Entity**:
@@ -29,3 +29,7 @@ _Avoid_: Favorite device, bookmarked device, shortcut, widget
 **Light**:
 A controllable illumination **Entity** that can be switched on or off and, depending on its capabilities, adjusted for brightness, white color temperature, or chromatic color.
 _Avoid_: Bulb, lamp, fixture
+
+**Weather**:
+A read-only meteorological **Entity** (`weather.*`) reporting current conditions and measurements (such as temperature, humidity, wind, and pressure) and, when advertised by the **Server**, on-demand forecasts (daily, hourly, or twice-daily).
+_Avoid_: Forecast widget, weather sensor, weather station
