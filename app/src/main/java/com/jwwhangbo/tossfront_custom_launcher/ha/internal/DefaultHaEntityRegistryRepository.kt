@@ -4,6 +4,7 @@ import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaEntityRegistryRepository
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.EntityDisplayMetadata
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaControlException
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaDiscoveredEntity
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaDiscoveryFilterLists
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaDomainPolicy
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaPinnedEntitySummary
 import com.jwwhangbo.tossfront_custom_launcher.ha.store.HaLocalStore
@@ -25,7 +26,13 @@ internal class DefaultHaEntityRegistryRepository(
         val snapshot = wsSession.fetchRegistrySnapshot().getOrElse { return Result.failure(it) }
         val persisted = localStore.readSnapshot()
         val activeServerId = persisted.activeSession?.serverId
-        val pinnedIds = activeServerId?.let { persisted.serverProfiles[it]?.pinnedEntityIds }.orEmpty().toSet()
+        val activeProfile = activeServerId?.let { persisted.serverProfiles[it] }
+        val pinnedIds = activeProfile?.pinnedEntityIds.orEmpty().toSet()
+
+        val compiledWhitelist = (activeProfile?.discoveryWhitelist ?: emptyList())
+            .mapNotNull { runCatching { HaDomainPolicy.compilePattern(it) }.getOrNull() }
+        val compiledBlacklist = (activeProfile?.discoveryBlacklist ?: HaDomainPolicy.DEFAULT_BLACKLIST)
+            .mapNotNull { runCatching { HaDomainPolicy.compilePattern(it) }.getOrNull() }
 
         val areasById = snapshot.areas.associateBy { it.areaId }
         val devicesById = snapshot.devices.associateBy { it.id }
@@ -40,6 +47,8 @@ internal class DefaultHaEntityRegistryRepository(
                         disabledBy = reg?.disabledBy,
                         hiddenBy = reg?.hiddenBy,
                         entityCategory = reg?.entityCategory,
+                        compiledWhitelist = compiledWhitelist,
+                        compiledBlacklist = compiledBlacklist,
                     )
                 ) {
                     return@mapNotNull null
@@ -73,6 +82,43 @@ internal class DefaultHaEntityRegistryRepository(
 
         discoveryCache.value = discovered.associateBy { it.entityId }
         return Result.success(discovered)
+    }
+
+    override suspend fun getDiscoveryFilterLists(): HaDiscoveryFilterLists {
+        val persisted = localStore.readSnapshot()
+        val serverId = persisted.activeSession?.serverId
+        val profile = serverId?.let { persisted.serverProfiles[it] }
+        return HaDiscoveryFilterLists(
+            whitelist = profile?.discoveryWhitelist ?: emptyList(),
+            blacklist = profile?.discoveryBlacklist ?: HaDomainPolicy.DEFAULT_BLACKLIST,
+        )
+    }
+
+    override fun observeDiscoveryFilterLists(): Flow<HaDiscoveryFilterLists> {
+        return localStore.data.map { persisted ->
+            val serverId = persisted.activeSession?.serverId
+            val profile = serverId?.let { persisted.serverProfiles[it] }
+            HaDiscoveryFilterLists(
+                whitelist = profile?.discoveryWhitelist ?: emptyList(),
+                blacklist = profile?.discoveryBlacklist ?: HaDomainPolicy.DEFAULT_BLACKLIST,
+            )
+        }
+    }
+
+    override suspend fun setDiscoveryWhitelist(patterns: List<String>): Result<Unit> {
+        val validated = HaDomainPolicy.validatePatterns(patterns).getOrElse { return Result.failure(it) }
+        val serverId = localStore.readSnapshot().activeSession?.serverId
+            ?: return Result.failure(HaControlException.Disconnected())
+        localStore.updateDiscoveryWhitelist(serverId, validated)
+        return Result.success(Unit)
+    }
+
+    override suspend fun setDiscoveryBlacklist(patterns: List<String>): Result<Unit> {
+        val validated = HaDomainPolicy.validatePatterns(patterns).getOrElse { return Result.failure(it) }
+        val serverId = localStore.readSnapshot().activeSession?.serverId
+            ?: return Result.failure(HaControlException.Disconnected())
+        localStore.updateDiscoveryBlacklist(serverId, validated)
+        return Result.success(Unit)
     }
 
     override fun observePinnedEntities(): Flow<List<HaPinnedEntitySummary>> {

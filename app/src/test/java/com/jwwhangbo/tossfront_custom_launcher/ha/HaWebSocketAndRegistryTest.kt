@@ -11,6 +11,8 @@ import com.jwwhangbo.tossfront_custom_launcher.ha.internal.DefaultHaConnectionMa
 import com.jwwhangbo.tossfront_custom_launcher.ha.internal.DefaultHaEntityRegistryRepository
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.ConnectionState
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.EntityDisplayMetadata
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaDomainPolicy
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaInvalidFilterPatternException
 import com.jwwhangbo.tossfront_custom_launcher.ha.store.EncryptedPayload
 import com.jwwhangbo.tossfront_custom_launcher.ha.store.HaLocalStore
 import com.jwwhangbo.tossfront_custom_launcher.ha.store.PersistedActiveSession
@@ -455,6 +457,159 @@ class HaWebSocketAndRegistryTest {
             wsSession.stop()
         } finally {
             newServer.shutdown()
+        }
+    }
+
+    @Test
+    fun `supports viewing and editing wildcard and regex blacklist and priority whitelist per server`() = runBlocking {
+        val statesJson = """
+            [
+              {"entity_id":"light.living_main","state":"on","attributes":{"friendly_name":"Living Main"}},
+              {"entity_id":"light.secret_42","state":"off","attributes":{"friendly_name":"Secret 42"}},
+              {"entity_id":"climate.ac","state":"cool","attributes":{"friendly_name":"Living AC"}},
+              {"entity_id":"sensor.power_wattage","state":"120","attributes":{"friendly_name":"Power"}},
+              {"entity_id":"sensor.indoor_temp_1","state":"23.5","attributes":{"friendly_name":"Indoor Temp 1"}},
+              {"entity_id":"sun.sun","state":"above_horizon","attributes":{"friendly_name":"Sun"}},
+              {"entity_id":"sensor.hidden_secret","state":"1","attributes":{"friendly_name":"Hidden Secret"}}
+            ]
+        """.trimIndent()
+        val entitiesJson = """
+            [
+              {"entity_id":"sensor.hidden_secret","device_id":null,"area_id":null,"disabled_by":null,"hidden_by":"user","entity_category":null}
+            ]
+        """.trimIndent()
+
+        val wsServer = MockWebServer()
+        wsServer.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.path == "/api/websocket") {
+                    return MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+                        override fun onOpen(webSocket: WebSocket, response: Response) {
+                            webSocket.send("""{"type":"auth_required"}""")
+                        }
+
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            val obj = Json.parseToJsonElement(text).jsonObject
+                            val type = obj["type"]?.jsonPrimitive?.content.orEmpty()
+                            val id = obj["id"]?.jsonPrimitive?.int
+                            when (type) {
+                                "auth" -> webSocket.send("""{"type":"auth_ok"}""")
+                                "get_config" -> webSocket.send("""{"id":$id,"type":"result","success":true,"result":{"location_name":"Home","version":"2025.2.0"}}""")
+                                "get_states" -> webSocket.send("""{"id":$id,"type":"result","success":true,"result":$statesJson}""")
+                                "subscribe_events" -> webSocket.send("""{"id":$id,"type":"result","success":true,"result":null}""")
+                                "config/area_registry/list" -> webSocket.send("""{"id":$id,"type":"result","success":true,"result":[]}""")
+                                "config/device_registry/list" -> webSocket.send("""{"id":$id,"type":"result","success":true,"result":[]}""")
+                                "config/entity_registry/list" -> webSocket.send("""{"id":$id,"type":"result","success":true,"result":$entitiesJson}""")
+                            }
+                        }
+
+                        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                            webSocket.close(code, reason)
+                        }
+                    })
+                }
+                return MockResponse().setResponseCode(404)
+            }
+        }
+        wsServer.start()
+
+        try {
+            val baseUrl = wsServer.url("/").toString().trimEnd('/')
+            val store = HaLocalStore.createForFile(File(tempFolder.root, "filters.json"), testScope, NoOpAppLogger)
+            val cipher = FakeTokenCipher()
+            store.saveActiveSession(
+                PersistedActiveSession(
+                    serverId = "uuid-filter-a",
+                    mdnsUuid = "uuid-filter-a",
+                    baseUrl = baseUrl,
+                    locationName = "Server A",
+                    version = "2025.2.0",
+                    clientId = "http://127.0.0.1:47000",
+                    encryptedAccessToken = cipher.encrypt("tok"),
+                    encryptedRefreshToken = cipher.encrypt("ref"),
+                    accessTokenExpiresAtEpochMs = Long.MAX_VALUE,
+                ),
+            )
+
+            val wsSession = HaWebSocketSession(
+                okHttpClient = okHttpClient,
+                oauthClient = HaOAuthClient(okHttpClient, NoOpAppLogger),
+                localStore = store,
+                tokenCipher = cipher,
+                discoveryEngine = NsdDiscoveryEngine(FakeNsdAdapter(), testScope, NoOpAppLogger),
+                wifiMonitor = FakeWifiMonitor(),
+                scope = testScope,
+                logger = NoOpAppLogger,
+            )
+            val repo = DefaultHaEntityRegistryRepository(wsSession = wsSession, localStore = store)
+
+            wsSession.start()
+            withTimeout(5_000L) {
+                wsSession.connectionState.filterIsInstance<ConnectionState.Connected>().first()
+            }
+
+            // 1. Default lists return empty whitelist + 22 default domain blacklist patterns
+            val initialLists = repo.getDiscoveryFilterLists()
+            assertEquals(emptyList<String>(), initialLists.whitelist)
+            assertEquals(HaDomainPolicy.DEFAULT_BLACKLIST, initialLists.blacklist)
+            assertTrue("sensor.*" in initialLists.blacklist)
+            assertEquals(initialLists, repo.observeDiscoveryFilterLists().first())
+
+            // 2. Edit blacklist using bare domain ("climate"), wildcard ("sensor.*"), and regex ("/^light\\.secret_\\d+$/")
+            assertTrue(
+                repo.setDiscoveryBlacklist(
+                    listOf("sensor.*", "sun.*", "climate", """/^light\.secret_\d+$/"""),
+                ).isSuccess,
+            )
+            assertEquals(
+                listOf("light.living_main"),
+                repo.fetchDiscoveredEntities().getOrThrow().map { it.entityId },
+            )
+
+            // 3. Edit whitelist using wildcard ("sensor.indoor_temp_?") and regex ("/^sun\\.sun$/"):
+            //    whitelist supersedes blacklist, while hidden_by ("sensor.hidden_secret") stays excluded!
+            assertTrue(
+                repo.setDiscoveryWhitelist(
+                    listOf("sensor.indoor_temp_?", """/^sun\.sun$/""", "sensor.hidden_*"),
+                ).isSuccess,
+            )
+            val updatedLists = repo.getDiscoveryFilterLists()
+            assertEquals(listOf("sensor.indoor_temp_?", """/^sun\.sun$/""", "sensor.hidden_*"), updatedLists.whitelist)
+            assertEquals(listOf("sensor.*", "sun.*", "climate", """/^light\.secret_\d+$/"""), updatedLists.blacklist)
+
+            val filteredIds = repo.fetchDiscoveredEntities().getOrThrow().map { it.entityId }
+            assertEquals(
+                listOf("sensor.indoor_temp_1", "light.living_main", "sun.sun"),
+                filteredIds,
+            )
+
+            // 4. Invalid regex fails fast with HaInvalidFilterPatternException and preserves existing lists
+            val badRegexResult = repo.setDiscoveryWhitelist(listOf("/[unclosed/"))
+            assertTrue(badRegexResult.exceptionOrNull() is HaInvalidFilterPatternException)
+            val emptyRegexResult = repo.setDiscoveryBlacklist(listOf("//"))
+            assertTrue(emptyRegexResult.exceptionOrNull() is HaInvalidFilterPatternException)
+            assertEquals(updatedLists, repo.getDiscoveryFilterLists())
+
+            // 5. Switching to Server B exposes fresh default lists while Server A retains its custom lists
+            store.saveActiveSession(
+                PersistedActiveSession(
+                    serverId = "uuid-filter-b",
+                    mdnsUuid = "uuid-filter-b",
+                    baseUrl = baseUrl,
+                    locationName = "Server B",
+                    version = "2025.2.0",
+                    clientId = "http://127.0.0.1:47001",
+                    encryptedAccessToken = cipher.encrypt("tok"),
+                    encryptedRefreshToken = cipher.encrypt("ref"),
+                    accessTokenExpiresAtEpochMs = Long.MAX_VALUE,
+                ),
+            )
+            assertEquals(emptyList<String>(), repo.getDiscoveryFilterLists().whitelist)
+            assertEquals(HaDomainPolicy.DEFAULT_BLACKLIST, repo.getDiscoveryFilterLists().blacklist)
+
+            wsSession.stop()
+        } finally {
+            wsServer.shutdown()
         }
     }
 }

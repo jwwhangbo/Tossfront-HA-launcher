@@ -1,8 +1,9 @@
 # Home Assistant System Specification (Backend / Headless Layer)
 
-> **Status**: Approved — Ready for Implementation  
-> **Scope**: Headless Home Assistant integration (no Compose UI in this phase) strictly for **local home Wi-Fi**, covering bounded LAN auto-discovery, authentication, entity listing with local display metadata, pinned entities, and light control.  
+> **Status**: In Implementation  
+> **Scope**: Headless Home Assistant integration (no Compose UI in this phase) strictly for **local home Wi-Fi**, covering bounded LAN auto-discovery, authentication, live entity discovery with editable wildcard/regex whitelist & blacklist filters, pin-triggered local display metadata, multi-server profiles, and light control.  
 > **Domain Vocabulary**: [GLOSSARY.md](../../GLOSSARY.md)  
+> **Design Document**: [docs/design/home-assistant-system.md](../design/home-assistant-system.md)  
 > **Architecture Decision Records**:
 > - [0001-local-lan-only-and-same-origin-oauth.md](../adr/0001-local-lan-only-and-same-origin-oauth.md)
 > - [0002-websocket-single-transport.md](../adr/0002-websocket-single-transport.md)
@@ -23,11 +24,11 @@
 ## 2. Technology & Storage Stack
 
 - **HTTP + WebSocket**: OkHttp `4.12.x` (`com.squareup.okhttp3:okhttp`), tested with `com.squareup.okhttp3:mockwebserver`.
-- **JSON Serialization**: `kotlinx-serialization-json` (with Kotlin `plugin.serialization`).
+- **JSON Serialization**: `kotlinx-serialization-json` (with Kotlin `plugin.serialization` and explicit generated `.serializer()` descriptors for R8 compatibility).
 - **Local Persistence & Secret Storage**:
-  - **Jetpack Preferences DataStore** (`androidx.datastore:datastore-preferences`, binary `.preferences_pb` flat file, no SQLite) for active **Server** metadata (`uuid`, local base URL, `locationName`, `version`) and per-**Server** (`uuid`) local entity display metadata (`name`, `area`) and ordered **Pinned Entity** IDs.
-  - **Android Keystore (`AES/GCM/NoPadding`)** encrypting OAuth2 access and refresh tokens before storing ciphertext + IV in Preferences DataStore.
-- **Dependency Wiring**: Plain Kotlin constructor injection via an `AppContainer` attached to `Application` (no DI framework).
+  - **Typed JSON DataStore** (`androidx.datastore:datastore`, flat file `files/datastore/ha_system_store.json`, no SQLite) storing active **Server** session metadata (`serverId`, `mdnsUuid`, `baseUrl`, `locationName`, `version`, `clientId`) and per-**Server** profiles (`pinnedEntityIds`, pin-imported `{ name, area }` display metadata, and per-server discovery `whitelist` / `blacklist` pattern lists).
+  - **Android Keystore (`AES/GCM/NoPadding`)** encrypting OAuth2 access and refresh tokens before storing ciphertext + IV in `ha_system_store.json` (excluded from Android cloud backup and device transfer).
+- **Dependency Wiring**: Plain Kotlin constructor injection via `AppContainer` attached to `TossFrontLauncherApp` (no DI framework).
 - **Android Manifest & Network Security**:
   - Permissions: `INTERNET`, `ACCESS_NETWORK_STATE`.
   - `res/xml/network_security_config.xml`: Explicitly permits cleartext HTTP (`http://`) for local LAN communication.
@@ -37,71 +38,81 @@
 ## 3. Functional & Protocol Specification
 
 ### 3.1 Bounded mDNS Auto-Discovery & Private-LAN Server Policy
-- **Service Type**: `_home-assistant._tcp.` via Android `NsdManager`.
+- **Service Type**: `_home-assistant._tcp.` via Android `NsdManager` (serialized single-flight `resolveService` queue).
 - **Single Reusable Bounded Discovery API**:
-  - Exposes `startDiscovery(timeoutSeconds: Int = 10)` (plus `stopDiscovery()`) alongside `discoveryState: StateFlow<DiscoveryState>` (`Idle`, `Scanning(servers)`, `Completed(servers)`, `Failed(reason)`).
-  - Runs `NsdManager` discovery for `timeoutSeconds` (default `10` seconds) and automatically calls `NsdManager.stopServiceDiscovery` upon timeout or cancellation.
-  - **UI Responsibility Separation**: The backend does **not** bake UI navigation rules (such as "Settings entry") into the discovery service. Instead, connection status and configured **Server** details (`uuid`, `baseUrl`, `locationName`, `version`) are exposed separately via `connectionState: StateFlow<ConnectionState>` / `configuredServer: StateFlow<SavedServer?>`; the future Settings UI checks that state on entry and invokes `startDiscovery(timeoutSeconds = 10)` only when unconfigured or when the user explicitly triggers a manual scan.
+  - Exposes `startDiscovery(timeoutSeconds: Int = 10)` and `stopDiscovery()` alongside `discoveryState: StateFlow<DiscoveryState>` (`Idle`, `Scanning(servers)`, `Completed(servers)`, `Failed(reason)`).
+  - Runs `NsdManager` discovery for `timeoutSeconds` (default `10` seconds) and automatically unregisters the listener upon timeout or cancellation.
+  - **UI Responsibility Separation**: Connection status and configured **Server** details are exposed separately via `connectionState: StateFlow<ConnectionState>`, `activeServer: StateFlow<SavedServer?>`, and `savedServerProfiles: StateFlow<List<SavedServerProfileSummary>>`.
 - **URL Resolution & Deduplication**:
-  - Deduplicate **Discovered Servers** by TXT `uuid` (32-char hex identifier); parse `location_name` and `version`.
-  - **Ignore** `external_url` and deprecated `base_url` TXT fields. Build the canonical URL from the resolved LAN **IPv4 address and port** (`http://<ipv4>:<port>`), falling back to `internal_url` only if it is a valid private-LAN URL.
+  - Deduplicate **Discovered Servers** by TXT `uuid` (falling back to `"url:<baseUrl>"` when `uuid` is absent, and migrating `"url:<baseUrl>"` profiles in place when mDNS later resolves a `uuid`); parse `location_name` and `version`.
+  - **Ignore** `external_url` and deprecated `base_url` TXT fields. Build the canonical URL from the resolved LAN **IPv4 address and port** (`http://<ipv4>:<port>`), falling back to `internal_url` only if it is a valid private-LAN IPv4 URL.
 - **Manual Private-LAN URL Entry**:
-  - Accepts `http://` (or standard-trusted `https://`) strictly on private/local LAN hosts (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, loopback `127.0.0.0/8`, or `.local`); rejects public internet hostnames.
+  - Accepts `http://` or `https://` strictly on private/local LAN hosts (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, loopback `127.0.0.0/8`, link-local `169.254.0.0/16`, IPv6 loopback/ULA/link-local, single-label local hostnames, or `.local`); rejects public internet hostnames with `HaAuthException.NonLocalUrl`.
 - **DHCP IP Drift Auto-Heal**:
-  - Persists the connected **Server**'s `uuid` (from mDNS TXT or WebSocket `get_config`).
-  - If WebSocket connection to the saved LAN IP fails, triggers a bounded (≤10s) mDNS lookup for that `uuid` and automatically updates the saved LAN URL if the **Server** moved to a new DHCP IP.
+  - If WebSocket connection to a saved Server with a known `mdnsUuid` fails at TCP connect, triggers a bounded (≤10s) mDNS lookup for that `uuid` and automatically updates the saved LAN URL if the **Server** moved to a new DHCP IPv4 address.
 
 ### 3.2 Authentication (Loopback Same-Origin OAuth2)
-- Spins up an ephemeral loopback HTTP callback listener bound strictly to `127.0.0.1` (`http://127.0.0.1:<ephemeral-port>` as `client_id` and `http://127.0.0.1:<ephemeral-port>/auth/callback` as `redirect_uri`), satisfying Home Assistant IndieAuth's same-origin rule completely offline without opening any Wi-Fi LAN port.
+- Spins up an ephemeral loopback HTTP callback listener bound strictly to `127.0.0.1` (`http://127.0.0.1:<port>` as `client_id` and `http://127.0.0.1:<port>/auth/callback` as `redirect_uri`), satisfying Home Assistant IndieAuth's same-origin rule completely offline without opening any Wi-Fi LAN port.
 - Auto-closes the ephemeral callback socket after **5 minutes** or upon completion/cancellation.
-- Also exposes `completeOAuthFromCallbackUri(callbackUri)` so an embedded `WebView` can optionally pass the intercepted redirect URI directly without waiting on loopback round-trip.
-- Validates CSRF `state`, exchanges `code` via `POST /auth/token` (`grant_type=authorization_code`), silently refreshes expired access tokens (`grant_type=refresh_token`), and revokes tokens (`action=revoke`) on sign-out.
+- Exposes both `awaitOAuthCompletion()` and `completeOAuthFromCallbackUri(callbackUri)` coordinated by an atomic single-consumption guard on `state`.
+- Validates CSRF `state`, exchanges `code` via `POST /auth/token` (`grant_type=authorization_code`), silently refreshes expired access tokens (`grant_type=refresh_token` using persisted `clientId`), and revokes tokens (`action=revoke`) on `signOut()`.
 
 ### 3.3 Persistent WebSocket Session & Recovery
 - Single persistent WebSocket connection to `ws(s)://<server>/api/websocket`.
-- **Auto-Reconnect**: Exponential backoff (`1s → 2s → 4s → … → 30s` max with jitter) plus immediate retry when Android `ConnectivityManager` reports `NetworkCapabilities.TRANSPORT_WIFI` regained.
-- **Pre-Auth Token Refresh**: Refreshes expired OAuth access tokens via HTTP `/auth/token` before sending the WebSocket `auth` frame. Transitions to terminal `AuthFailed` state (stopping retries) only when HA rejects credentials (`400`/`401` invalid grant or `auth_invalid` after refresh).
-- **Full Snapshot Resync & Live Subscriptions**:
-  - On every successful `auth_ok`: fetches `get_config` (to ensure `uuid` is captured even for manual URL logins), `get_states`, `config/area_registry/list`, `config/device_registry/list`, and `config/entity_registry/list`, and subscribes to `state_changed`, `area_registry_updated`, `device_registry_updated`, and `entity_registry_updated`.
+- **Auto-Reconnect**: Exponential backoff (`1s → 2s → 4s → … → 30s` max with `±20%` jitter) plus immediate retry when Android `ConnectivityManager` reports `NetworkCapabilities.TRANSPORT_WIFI` regained.
+- **Pre-Auth Token Refresh**: Refreshes expired OAuth access tokens via HTTP `/auth/token` before sending the WebSocket `auth` frame. Transitions to terminal `AuthFailed` state (stopping retries) when HA rejects credentials (`400`/`401` invalid grant or `auth_invalid` after refresh) or when Keystore decryption throws `GeneralSecurityException` (clearing credentials while preserving server profiles).
+- **Lightweight 3-Step `auth_ok` Startup**:
+  - On `auth_ok`, runs only `get_config`, `get_states`, and `subscribe_events("state_changed")` — zero startup registry queries and zero `{ name, area }` disk writes on connect.
+  - Full registry queries (`get_states` + `config/area_registry/list` + `config/device_registry/list` + `config/entity_registry/list`) run strictly on demand during live entity discovery, uncached entity pinning, or manual metadata revert.
 - Exposes `StateFlow<ConnectionState>` (`Disconnected`, `Connecting`, `Authenticating`, `Connected`, `Reconnecting`, `AuthFailed`).
 
-### 3.4 Entity Discovery, Local Display Metadata & Pinned Entities
-- **Visibility Filtering**: Excludes entities where `disabled_by != null`, `hidden_by != null`, or `entity_category` is `"config"` or `"diagnostic"`.
-- **Single-Copy Local `{ name, area }` Storage (Import Once on First Sight)**:
-  - Initial **Area** resolution from Home Assistant: `entityRegistry.area_id ?: deviceRegistry[entityRegistry.device_id]?.area_id` → `areaRegistry[areaId]?.name`.
-  - When an `entity_id` is discovered on a **Server** and does **not** yet exist in local storage for that **Server** (`uuid`), automatically import `{ name: String, area: String? }` into local storage (`friendly_name` falling back to `entity_id`, and resolved **Area** name).
-  - Thereafter, local storage owns `{ name, area }` for display purposes only (never writing back to the **Server** and never overwritten by subsequent WebSocket reconnects).
-  - Exposes `updateEntityMetadata(entityId: String, name: String, area: String?)`, `reimportEntityMetadataFromServer(entityId: String)` (optional manual reset to current **Server** values), and `observeKnownAreas(): Flow<List<String>>` (sorted union of **Area** names for future UI pickers).
-- **Deterministic Ordering**: `observeLights()` sorts by persisted local `area` ascending (entities with `area == null` placed last), then persisted local `name` ascending, with `entity_id` as final tie-breaker.
-- **Pinned Entities**:
-  - Starts **empty (`[]`)** on initial setup for a **Server** (never auto-pins arbitrary entities).
-  - Persists ordered `entity_id` list locally; exposes `observePinnedLights(): Flow<List<Light>>`, `observePinnedEntityIds(): Flow<List<String>>`, `setPinnedEntityIds(ids)`, `pinEntity(id)`, `unpinEntity(id)`.
-- **Per-Server Profile Retention (`uuid`)**:
-  - Both per-entity `{ name, area }` records and ordered **Pinned Entity** IDs are keyed by **Server** `uuid`.
-  - Temporary entity disappearance (e.g., HA integration reload), signing out, or switching to another **Server** and switching back preserves each **Server**'s saved `{ name, area }` metadata and **Pinned Entities** (cleared only on explicit `clearServerData(serverUuid)` / `clearAllData()`).
+### 3.4 Live Entity Discovery, Editable Whitelist/Blacklist Filters, Pin-Triggered Metadata & Profiles
+- **Live On-Demand Discovery (`fetchDiscoveredEntities()`)**:
+  - Queries live states and Area/Device/Entity registries over WebSocket without writing unpinned entities to DataStore.
+  - Marks `SUPPORTED_CONTROL_DOMAINS` (`"light"`) with `isSupported = true` and other discovered domains with `isSupported = false` (for greyed-out UI buttons displaying their name and area).
+  - Sorts by `serverArea` ascending (`null`/blank last), then `serverName` ascending, then `entityId` ascending.
+- **Visibility & Editable Priority Whitelist / Blacklist Filtering**:
+  1. **Registry Exclusions (Always Applied First)**: Excludes entities with `disabled_by != null`, `hidden_by != null`, or `entity_category` in `{"config", "diagnostic"}`.
+  2. **Priority Whitelist Overrides Blacklist**:
+     - If `entityId` matches any rule in the active Server's `whitelist` → **included** (superseding the blacklist).
+     - Otherwise, if `entityId` matches any rule in the active Server's `blacklist` → **excluded**.
+     - Otherwise → **included**.
+  3. **Wildcard & Regex Pattern Syntax** (case-insensitive against full `entityId`):
+     - **Regex**: Patterns wrapped in `/.../` (e.g., `/^sensor\.(temp|humidity)_living$/`) are compiled as regular expressions (`RegexOption.IGNORE_CASE`, evaluated via `containsMatchIn`); empty `//` or invalid regex syntax fails fast with `HaInvalidFilterPatternException`.
+     - **Wildcard**: All other patterns use full-string glob wildcards (`*` = zero or more characters, `?` = single character); a bare domain token containing no `.`, `*`, or `?` (e.g., `"sensor"`) matches `"sensor.*"`.
+  4. **Default Seeding & Public Viewing / Editing API**:
+     - Per-server profiles seed `whitelist = emptyList()` and `blacklist = HaDomainPolicy.DEFAULT_BLACKLIST` (the 22 passive/virtual domain patterns: `sensor.*`, `binary_sensor.*`, `sun.*`, `person.*`, `zone.*`, `weather.*`, `tts.*`, `stt.*`, `wake_word.*`, `conversation.*`, `ai_task.*`, `todo.*`, `calendar.*`, `persistent_notification.*`, `automation.*`, `script.*`, `update.*`, `event.*`, `image.*`, `camera.*`, `device_tracker.*`, `tag.*`).
+     - Viewing (returns both lists together): `getDiscoveryFilterLists(): HaDiscoveryFilterLists` and `observeDiscoveryFilterLists(): Flow<HaDiscoveryFilterLists>` (`HaDiscoveryFilterLists(whitelist, blacklist)`).
+     - Separate editing functions per list: `setDiscoveryWhitelist(patterns: List<String>): Result<Unit>` and `setDiscoveryBlacklist(patterns: List<String>): Result<Unit>` (trimming/dropping blank strings, validating all patterns atomically before persisting to the active Server profile).
+- **Pin-Triggered `{ name, area }` Storage & Unpin Retention**:
+  - Initial **Area** resolution: `entityRegistry.area_id ?: deviceRegistry[entityRegistry.device_id]?.area_id` → `areaRegistry[areaId]?.name`.
+  - `{ name, area }` is imported into the Server profile's `entityMetadata` strictly when an entity is pinned (`pinEntity` / `setPinnedEntityIds`) and does not yet exist in `entityMetadata`.
+  - Unpinning (`unpinEntity` / removing from `setPinnedEntityIds`) removes the ID from `pinnedEntityIds` while **retaining** `entityMetadata` so re-pinning preserves local custom edits.
+  - Exposes `updateEntityMetadata(entityId, name, area)`, `reimportEntityMetadataFromServer(entityId)` (on-demand WebSocket refetch overwriting `entityMetadata[entityId]` with live Server defaults), `observePinnedEntities()`, `observePinnedEntityIds()`, and `observeKnownAreas()`.
+- **Multi-Server Profile Retention & Purge**:
+  - Server profiles (`pinnedEntityIds`, `entityMetadata`, `discoveryWhitelist`, `discoveryBlacklist`) are retained per `serverId` across sign-outs and server switches, with explicit cleanup via `purgeServerProfile(serverId)` (which signs out first if active) and `clearAllData()`.
 
 ### 3.5 Light Domain Model & Control API
 - **Domain Model (`Light`)**:
   - `entityId: String`, `name: String`, `area: String?`
-  - `powerState: LightPowerState` (`ON`, `OFF`, `UNAVAILABLE` — maps HA `unavailable` & `unknown`)
-  - `supportsBrightness: Boolean`, `brightnessPercent: Int?` (`0..100`)
-  - `supportsColorTemp: Boolean`, `colorTempKelvin: Int?`, `minColorTempKelvin: Int?`, `maxColorTempKelvin: Int?`
+  - `powerState: LightPowerState` (`ON`, `OFF`, `UNAVAILABLE` — maps HA `unavailable`, `unknown`, and missing offline pinned entities)
+  - `supportsBrightness: Boolean`, `brightnessPercent: Int?` (`0..100`, rounded so `1/255` displays as `1%`)
+  - `supportsColorTemp: Boolean`, `colorTempKelvin: Int?`, `minColorTempKelvin: Int?`, `maxColorTempKelvin: Int?` (with `1_000_000 / mireds` legacy fallback)
   - `supportsColor: Boolean` (`supported_color_modes` intersects `{"hs", "rgb", "rgbw", "rgbww", "xy"}`), `hsColor: HsColor?` (`hue: 0f..360f`, `saturation: 0f..100f`), `rgbColor: RgbColor?` (`0..255` per channel)
   - `activeColorMode: LightColorMode` (`ON_OFF`, `BRIGHTNESS`, `COLOR_TEMP`, `COLOR`, `UNKNOWN`)
-- **Control Commands (`suspend`, returning `Result<Unit>`)**:
-  - `turnOn(entityId: String)`
-  - `turnOff(entityId: String)`
-  - `toggle(entityId: String)`
-  - `setBrightness(entityId: String, percent: Int)` — `0` dispatches `light.turn_off`; `1..100` clamps and maps linearly to `1..255` via `light.turn_on`.
-  - `setColorTemperature(entityId: String, kelvin: Int, brightnessPercent: Int? = null)` — clamps `kelvin` to `minColorTempKelvin..maxColorTempKelvin` when advertised.
-  - `setHsColor(entityId: String, hue: Float, saturation: Float, brightnessPercent: Int? = null)` — clamps `hue` (`0f..360f`) and `saturation` (`0f..100f`).
-  - `setRgbColor(entityId: String, red: Int, green: Int, blue: Int, brightnessPercent: Int? = null)` — clamps RGB channels (`0..255`).
+- **Observation & Control Commands**:
+  - `observePinnedLights(): Flow<List<Light>>` (in user pin order) and `observeLight(entityId: String): Flow<Light?>`.
+  - `turnOn(entityId)`, `turnOff(entityId)`, `toggle(entityId)`
+  - `setBrightness(entityId, percent)` — `0` dispatches `light.turn_off`; `1..100` clamps and maps to `1..255` via `light.turn_on`.
+  - `setColorTemperature(entityId, kelvin, brightnessPercent = null)` — clamps `kelvin` to `minColorTempKelvin..maxColorTempKelvin` when advertised.
+  - `setHsColor(entityId, hue, saturation, brightnessPercent = null)` — clamps `hue` (`0f..360f`) and `saturation` (`0f..100f`).
+  - `setRgbColor(entityId, red, green, blue, brightnessPercent = null)` — clamps RGB channels (`0..255`).
 - **Validation, Consistency & Error Contract**:
   - Fails fast locally with typed `HaControlException` (`Disconnected`, `EntityNotFound`, `EntityUnavailable`, `UnsupportedCapability`) before transmitting invalid requests.
   - Sends mutually exclusive color attributes per `light.turn_on` call.
-  - Enforces a **10-second timeout** (`HaControlException.CommandTimeout`) per WebSocket `call_service` request and maps HA `success: false` replies to `HaControlException.ServerRejected(code, message)`.
-  - Treats HA's `state_changed` WebSocket stream as the sole source of truth for reactive state (no optimistic cache mutation inside the repository).
+  - Enforces a **10-second timeout** (`HaControlException.CommandTimeout`) per WebSocket `call_service` request and maps HA `success: false` replies to `HaControlException.ServerRejected(code, remoteMessage)`.
+  - Treats HA's `state_changed` WebSocket stream as the sole source of truth for reactive state.
 
 ### 3.6 Verification & Diagnostic Logging
-- **Automated JVM Tests**: `MockWebServer` test suite covering private-LAN URL validation, OAuth2 loopback callback/exchange/refresh/revoke, WebSocket auth handshake, registry joining + Area inheritance + visibility filtering, one-time `{ name, area }` import & local edits + per-Server retention across Server switches, reconnection & snapshot resync, and all `Light` commands/clamping/error paths.
-- **Structured Debug Diagnostics (`HaLogger`)**: Lightweight logger abstraction backed by Android `Log` (tag `HomeAssistant`, active only in debug builds, silent in release, no-op/stdout in JVM tests, and always redacting raw tokens) that logs clear stage-by-stage success/failure diagnostics across discovery, OAuth exchange, WebSocket lifecycle, and service calls for inspection in Android Studio's Logcat / debugger terminal.
+- **Automated JVM Tests**: `MockWebServer` + coroutines test suite covering private-LAN URL validation, bounded mDNS discovery, OAuth2 loopback callback/exchange/refresh/revoke, encrypted DataStore persistence & Keystore failure recovery, lightweight WebSocket handshake + DHCP auto-heal + Wi-Fi recovery, live discovery wildcard/regex whitelist & blacklist filtering, pin-triggered `{ name, area }` import/retention/revert, and all `Light` commands/clamping/error paths.
+- **Structured Debug Diagnostics (`AppLogger`)**: Shared logger in `core/log/` gated on `ApplicationInfo.FLAG_DEBUGGABLE` (tag prefix `TossFront`, silent in release, `NoOpAppLogger` in unit tests) with `LogRedactor` scrubbing `access_token`, `refresh_token`, `code`, and Bearer tokens.

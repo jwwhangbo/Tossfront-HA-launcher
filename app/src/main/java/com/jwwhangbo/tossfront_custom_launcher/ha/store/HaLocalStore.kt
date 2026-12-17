@@ -7,6 +7,7 @@ import androidx.datastore.core.Serializer
 import com.jwwhangbo.tossfront_custom_launcher.core.log.AppLogger
 import com.jwwhangbo.tossfront_custom_launcher.core.log.w
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.EntityDisplayMetadata
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaDomainPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -42,6 +43,8 @@ data class PersistedServerProfile(
     val lastKnownUrl: String,
     val pinnedEntityIds: List<String> = emptyList(),
     val entityMetadata: Map<String, EntityDisplayMetadata> = emptyMap(),
+    val discoveryWhitelist: List<String> = emptyList(),
+    val discoveryBlacklist: List<String> = HaDomainPolicy.DEFAULT_BLACKLIST,
 )
 
 internal class HaPersistedDataSerializer(
@@ -260,6 +263,22 @@ class HaLocalStore internal constructor(
             val updatedProfile = profile.copy(
                 entityMetadata = profile.entityMetadata + (entityId to metadata),
             )
+            current.copy(serverProfiles = current.serverProfiles + (serverId to updatedProfile))
+        }
+    }
+
+    suspend fun updateDiscoveryWhitelist(serverId: String, patterns: List<String>) {
+        dataStore.updateData { current ->
+            val profile = current.serverProfiles[serverId] ?: return@updateData current
+            val updatedProfile = profile.copy(discoveryWhitelist = patterns)
+            current.copy(serverProfiles = current.serverProfiles + (serverId to updatedProfile))
+        }
+    }
+
+    suspend fun updateDiscoveryBlacklist(serverId: String, patterns: List<String>) {
+        dataStore.updateData { current ->
+            val profile = current.serverProfiles[serverId] ?: return@updateData current
+            val updatedProfile = profile.copy(discoveryBlacklist = patterns)
             current.copy(serverProfiles = current.serverProfiles + (serverId to updatedProfile))
         }
     }
