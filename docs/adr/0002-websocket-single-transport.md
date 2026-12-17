@@ -1,0 +1,3 @@
+# Use a single persistent WebSocket session for all post-auth Home Assistant operations
+
+Apart from HTTP `/auth/token` exchanges, all Home Assistant interactions—fetching initial state snapshots (`get_states`), subscribing to live `state_changed` events, querying Area/Device/Entity registries (`config/*_registry/list`) on demand, and dispatching `call_service` device commands—run exclusively over a single persistent `/api/websocket` connection rather than REST endpoints. Home Assistant's REST API cannot access the Entity, Device, or Area registries needed for room inheritance and visibility filtering, nor can it push external state changes (such as physical wall-switch toggles) without polling.
