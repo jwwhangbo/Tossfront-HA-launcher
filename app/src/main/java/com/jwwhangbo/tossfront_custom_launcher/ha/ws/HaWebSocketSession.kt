@@ -22,6 +22,7 @@ import com.jwwhangbo.tossfront_custom_launcher.ha.store.TokenCipher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -266,13 +267,17 @@ internal class HaWebSocketSession(
                     }
                     attempt++
                     val retryMs = computeBackoffMs(attempt)
-                    _connectionState.value = ConnectionState.Reconnecting(
-                        serverUrl = session.baseUrl,
-                        attempt = attempt,
-                        nextRetryMs = retryMs,
-                        reason = error?.message ?: "Token refresh network failure",
+                    awaitBackoffOrWifiRecovery(
+                        delayMs = retryMs,
+                        onWaiting = {
+                            _connectionState.value = ConnectionState.Reconnecting(
+                                serverUrl = session.baseUrl,
+                                attempt = attempt,
+                                nextRetryMs = retryMs,
+                                reason = error?.message ?: "Token refresh network failure",
+                            )
+                        },
                     )
-                    awaitBackoffOrWifiRecovery(retryMs)
                     continue
                 }
             }
@@ -308,13 +313,17 @@ internal class HaWebSocketSession(
                     }
                     attempt++
                     val retryMs = computeBackoffMs(attempt)
-                    _connectionState.value = ConnectionState.Reconnecting(
-                        serverUrl = session.baseUrl,
-                        attempt = attempt,
-                        nextRetryMs = retryMs,
-                        reason = outcome.reason,
+                    awaitBackoffOrWifiRecovery(
+                        delayMs = retryMs,
+                        onWaiting = {
+                            _connectionState.value = ConnectionState.Reconnecting(
+                                serverUrl = session.baseUrl,
+                                attempt = attempt,
+                                nextRetryMs = retryMs,
+                                reason = outcome.reason,
+                            )
+                        },
                     )
-                    awaitBackoffOrWifiRecovery(retryMs)
                 }
             }
         }
@@ -552,11 +561,15 @@ internal class HaWebSocketSession(
         return true
     }
 
-    private suspend fun awaitBackoffOrWifiRecovery(delayMs: Long) {
-        val timerJob = scope.launch { delay(delayMs) }
-        val wifiJob = scope.launch {
+    private suspend fun awaitBackoffOrWifiRecovery(
+        delayMs: Long,
+        onWaiting: () -> Unit,
+    ) {
+        val wifiJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             wifiMonitor.isWifiConnected.filter { it }.first()
         }
+        val timerJob = scope.launch { delay(delayMs) }
+        onWaiting()
         try {
             select<Unit> {
                 timerJob.onJoin {}

@@ -9,5 +9,6 @@ class TossFrontLauncherApp : Application() {
     override fun onCreate() {
         super.onCreate()
         appContainer = AppContainer(applicationContext)
+        appContainer.haConnectionManager.initialize()
     }
 }

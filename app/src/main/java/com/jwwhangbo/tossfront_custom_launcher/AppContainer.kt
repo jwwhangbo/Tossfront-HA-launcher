@@ -4,7 +4,20 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import com.jwwhangbo.tossfront_custom_launcher.core.log.AndroidAppLogger
 import com.jwwhangbo.tossfront_custom_launcher.core.log.AppLogger
+import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaConnectionManager
+import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaEntityRegistryRepository
+import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaLightController
+import com.jwwhangbo.tossfront_custom_launcher.ha.auth.HaOAuthClient
+import com.jwwhangbo.tossfront_custom_launcher.ha.auth.LoopbackOAuthServer
+import com.jwwhangbo.tossfront_custom_launcher.ha.discovery.AndroidNsdPlatformAdapter
+import com.jwwhangbo.tossfront_custom_launcher.ha.discovery.NsdDiscoveryEngine
+import com.jwwhangbo.tossfront_custom_launcher.ha.internal.DefaultHaConnectionManager
+import com.jwwhangbo.tossfront_custom_launcher.ha.internal.DefaultHaEntityRegistryRepository
+import com.jwwhangbo.tossfront_custom_launcher.ha.internal.DefaultHaLightController
+import com.jwwhangbo.tossfront_custom_launcher.ha.store.AndroidKeystoreTokenCipher
 import com.jwwhangbo.tossfront_custom_launcher.ha.store.HaLocalStore
+import com.jwwhangbo.tossfront_custom_launcher.ha.ws.AndroidWifiNetworkMonitor
+import com.jwwhangbo.tossfront_custom_launcher.ha.ws.HaWebSocketSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,5 +43,47 @@ class AppContainer(context: Context) {
         context = appContext,
         scope = appScope,
         logger = appLogger,
+    )
+
+    private val tokenCipher = AndroidKeystoreTokenCipher()
+    private val nsdDiscoveryEngine = NsdDiscoveryEngine(
+        adapter = AndroidNsdPlatformAdapter(appContext, appLogger),
+        scope = appScope,
+        logger = appLogger,
+    )
+    private val loopbackOAuthServer = LoopbackOAuthServer(appLogger)
+    private val oauthClient = HaOAuthClient(okHttpClient, appLogger)
+    private val wifiMonitor = AndroidWifiNetworkMonitor(appContext)
+
+    private val wsSession = HaWebSocketSession(
+        okHttpClient = okHttpClient,
+        oauthClient = oauthClient,
+        localStore = haLocalStore,
+        tokenCipher = tokenCipher,
+        discoveryEngine = nsdDiscoveryEngine,
+        wifiMonitor = wifiMonitor,
+        scope = appScope,
+        logger = appLogger,
+    )
+
+    val haConnectionManager: HaConnectionManager = DefaultHaConnectionManager(
+        discoveryEngine = nsdDiscoveryEngine,
+        loopbackOAuthServer = loopbackOAuthServer,
+        oauthClient = oauthClient,
+        tokenCipher = tokenCipher,
+        localStore = haLocalStore,
+        wsSession = wsSession,
+        scope = appScope,
+        logger = appLogger,
+    )
+
+    val haEntityRegistryRepository: HaEntityRegistryRepository = DefaultHaEntityRegistryRepository(
+        wsSession = wsSession,
+        localStore = haLocalStore,
+    )
+
+    val haLightController: HaLightController = DefaultHaLightController(
+        wsSession = wsSession,
+        localStore = haLocalStore,
     )
 }
