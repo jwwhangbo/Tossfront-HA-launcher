@@ -48,7 +48,6 @@ object HaDomainPolicy {
         "sun",
         "person",
         "zone",
-        "weather",
         "tts",
         "stt",
         "wake_word",
@@ -69,13 +68,13 @@ object HaDomainPolicy {
 
     val DEFAULT_BLACKLIST: List<String> = EXCLUDED_DOMAINS.map { "$it.*" }
 
-    val SUPPORTED_CONTROL_DOMAINS: Set<String> = setOf("light")
+    val SUPPORTED_DOMAINS: Set<String> = setOf("light", "weather")
 
     private val EXCLUDED_ENTITY_CATEGORIES: Set<String> = setOf("config", "diagnostic")
 
     fun domainOf(entityId: String): String = entityId.substringBefore('.', missingDelimiterValue = "")
 
-    fun isSupportedDomain(domain: String): Boolean = domain in SUPPORTED_CONTROL_DOMAINS
+    fun isSupportedDomain(domain: String): Boolean = domain in SUPPORTED_DOMAINS
 
     fun validatePatterns(patterns: List<String>): Result<List<String>> {
         val cleaned = ArrayList<String>(patterns.size)

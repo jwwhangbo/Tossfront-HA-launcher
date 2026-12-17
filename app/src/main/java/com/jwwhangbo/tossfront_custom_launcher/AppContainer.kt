@@ -7,6 +7,7 @@ import com.jwwhangbo.tossfront_custom_launcher.core.log.AppLogger
 import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaConnectionManager
 import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaEntityRegistryRepository
 import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaLightController
+import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaWeatherRepository
 import com.jwwhangbo.tossfront_custom_launcher.ha.auth.HaOAuthClient
 import com.jwwhangbo.tossfront_custom_launcher.ha.auth.LoopbackOAuthServer
 import com.jwwhangbo.tossfront_custom_launcher.ha.discovery.AndroidNsdPlatformAdapter
@@ -14,6 +15,7 @@ import com.jwwhangbo.tossfront_custom_launcher.ha.discovery.NsdDiscoveryEngine
 import com.jwwhangbo.tossfront_custom_launcher.ha.internal.DefaultHaConnectionManager
 import com.jwwhangbo.tossfront_custom_launcher.ha.internal.DefaultHaEntityRegistryRepository
 import com.jwwhangbo.tossfront_custom_launcher.ha.internal.DefaultHaLightController
+import com.jwwhangbo.tossfront_custom_launcher.ha.internal.DefaultHaWeatherRepository
 import com.jwwhangbo.tossfront_custom_launcher.ha.store.AndroidKeystoreTokenCipher
 import com.jwwhangbo.tossfront_custom_launcher.ha.store.HaLocalStore
 import com.jwwhangbo.tossfront_custom_launcher.ha.ws.AndroidWifiNetworkMonitor
@@ -85,5 +87,12 @@ class AppContainer(context: Context) {
     val haLightController: HaLightController = DefaultHaLightController(
         wsSession = wsSession,
         localStore = haLocalStore,
+    )
+
+    val haWeatherRepository: HaWeatherRepository = DefaultHaWeatherRepository(
+        wsSession = wsSession,
+        localStore = haLocalStore,
+        scope = appScope,
+        logger = appLogger,
     )
 }

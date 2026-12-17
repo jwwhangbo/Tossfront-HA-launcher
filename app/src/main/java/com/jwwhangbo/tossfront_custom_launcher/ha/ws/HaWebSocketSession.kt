@@ -201,6 +201,24 @@ internal class HaWebSocketSession(
         return sendCommand(payload).map { Unit }
     }
 
+    suspend fun callServiceWithResponse(
+        domain: String,
+        service: String,
+        serviceData: JsonObject,
+    ): Result<JsonElement?> {
+        if (_connectionState.value !is ConnectionState.Connected) {
+            return Result.failure(HaControlException.Disconnected())
+        }
+        val payload = buildJsonObject {
+            put("type", JsonPrimitive("call_service"))
+            put("domain", JsonPrimitive(domain))
+            put("service", JsonPrimitive(service))
+            put("service_data", serviceData)
+            put("return_response", JsonPrimitive(true))
+        }
+        return sendCommand(payload)
+    }
+
     private suspend fun runSessionLoop() {
         var attempt = 0
         var forceRefreshBeforeNextConnect = false

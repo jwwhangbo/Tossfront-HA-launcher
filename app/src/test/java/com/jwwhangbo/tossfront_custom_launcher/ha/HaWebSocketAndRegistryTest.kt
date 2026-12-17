@@ -105,6 +105,7 @@ class HaWebSocketAndRegistryTest {
             [
               {"entity_id":"light.living_main","state":"on","attributes":{"friendly_name":"Living Main","supported_color_modes":["brightness"],"brightness":200}},
               {"entity_id":"climate.ac","state":"cool","attributes":{"friendly_name":"Living AC"}},
+              {"entity_id":"weather.forecast_home","state":"partlycloudy","attributes":{"friendly_name":"Forecast Home","supported_features":3}},
               {"entity_id":"light.hidden_led","state":"off","attributes":{"friendly_name":"Hidden LED"}},
               {"entity_id":"light.disabled_lamp","state":"off","attributes":{"friendly_name":"Disabled Lamp"}},
               {"entity_id":"switch.diag_reboot","state":"off","attributes":{"friendly_name":"Diag Reboot"}},
@@ -233,13 +234,15 @@ class HaWebSocketAndRegistryTest {
 
             // Live discovery fetch: denylist + hidden/disabled/diagnostic filter + device-to-entity Area inheritance
             val discovered = repo.fetchDiscoveredEntities().getOrThrow()
-            assertEquals(listOf("climate.ac", "light.living_main"), discovered.map { it.entityId })
+            assertEquals(listOf("climate.ac", "light.living_main", "weather.forecast_home"), discovered.map { it.entityId })
             val livingLight = discovered.first { it.entityId == "light.living_main" }
             val ac = discovered.first { it.entityId == "climate.ac" }
+            val weather = discovered.first { it.entityId == "weather.forecast_home" }
             assertEquals("Living Room", livingLight.serverArea)
             assertTrue(livingLight.isSupported)
             assertEquals("Living Room", ac.serverArea)
             assertFalse(ac.isSupported)
+            assertTrue(weather.isSupported)
             // Discovery must NOT write unpinned entities to DataStore
             assertTrue(store.readSnapshot().serverProfiles["uuid-home"]?.entityMetadata.isNullOrEmpty())
 
@@ -548,9 +551,11 @@ class HaWebSocketAndRegistryTest {
                 wsSession.connectionState.filterIsInstance<ConnectionState.Connected>().first()
             }
 
-            // 1. Default lists return empty whitelist + 22 default domain blacklist patterns
+            // 1. Default lists return empty whitelist + 21 default domain blacklist patterns (leaving weather.* discoverable)
             val initialLists = repo.getDiscoveryFilterLists()
             assertEquals(emptyList<String>(), initialLists.whitelist)
+            assertEquals(21, HaDomainPolicy.EXCLUDED_DOMAINS.size)
+            assertFalse("weather.*" in initialLists.blacklist)
             assertEquals(HaDomainPolicy.DEFAULT_BLACKLIST, initialLists.blacklist)
             assertTrue("sensor.*" in initialLists.blacklist)
             assertEquals(initialLists, repo.observeDiscoveryFilterLists().first())

@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -67,6 +68,48 @@ internal data class HaLightAttributesDto(
     @SerialName("max_mireds") val maxMireds: Int? = null,
     @SerialName("hs_color") val hsColor: List<Float>? = null,
     @SerialName("rgb_color") val rgbColor: List<Int>? = null,
+)
+
+@Serializable
+internal data class HaWeatherAttributesDto(
+    @SerialName("friendly_name") val friendlyName: String? = null,
+    val temperature: Double? = null,
+    @SerialName("temperature_unit") val temperatureUnit: String? = null,
+    @SerialName("apparent_temperature") val apparentTemperature: Double? = null,
+    @SerialName("dew_point") val dewPoint: Double? = null,
+    val humidity: Double? = null,
+    val pressure: Double? = null,
+    @SerialName("pressure_unit") val pressureUnit: String? = null,
+    @SerialName("wind_speed") val windSpeed: Double? = null,
+    @SerialName("wind_speed_unit") val windSpeedUnit: String? = null,
+    @SerialName("wind_bearing") val windBearing: JsonPrimitive? = null,
+    @SerialName("wind_gust_speed") val windGustSpeed: Double? = null,
+    @SerialName("cloud_coverage") val cloudCoverage: Double? = null,
+    @SerialName("uv_index") val uvIndex: Double? = null,
+    val visibility: Double? = null,
+    @SerialName("visibility_unit") val visibilityUnit: String? = null,
+    @SerialName("precipitation_unit") val precipitationUnit: String? = null,
+    val ozone: Double? = null,
+    @SerialName("supported_features") val supportedFeatures: Int? = null,
+)
+
+@Serializable
+internal data class HaWeatherForecastEntryDto(
+    val datetime: String = "",
+    val condition: String? = null,
+    val temperature: Double? = null,
+    val templow: Double? = null,
+    @SerialName("apparent_temperature") val apparentTemperature: Double? = null,
+    val precipitation: Double? = null,
+    @SerialName("precipitation_probability") val precipitationProbability: Double? = null,
+    val humidity: Double? = null,
+    val pressure: Double? = null,
+    @SerialName("wind_speed") val windSpeed: Double? = null,
+    @SerialName("wind_bearing") val windBearing: JsonPrimitive? = null,
+    @SerialName("wind_gust_speed") val windGustSpeed: Double? = null,
+    @SerialName("cloud_coverage") val cloudCoverage: Double? = null,
+    @SerialName("uv_index") val uvIndex: Double? = null,
+    @SerialName("is_daytime") val isDaytime: Boolean? = null,
 )
 
 @Serializable
