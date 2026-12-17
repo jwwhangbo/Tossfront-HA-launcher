@@ -856,12 +856,6 @@
                 <div class="tds-card p-5 space-y-3">
                   <label for="we-name-input" class="tds-t6 font-bold block">카드 이름</label>
                   <input id="we-name-input" type="text" value="우리 집 날씨" placeholder="예: 우리 집 날씨, 서울 강남구" onkeydown="if (event.key === 'Enter') saveWeatherEdit();" class="w-full px-3.5 py-3 rounded-[12px] tds-t6 outline-none" style="background: var(--tds-surface-subtle); color: var(--tds-ink-primary); border: 1px solid var(--tds-divider);" />
-                  <div class="flex flex-wrap gap-2 pt-0.5">
-                    <button type="button" onclick="selectWeatherNamePreset('우리 집 날씨')" class="we-name-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">우리 집 날씨</button>
-                    <button type="button" onclick="selectWeatherNamePreset('서울 강남구')" class="we-name-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">서울 강남구</button>
-                    <button type="button" onclick="selectWeatherNamePreset('출근길 날씨')" class="we-name-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">출근길 날씨</button>
-                    <button type="button" onclick="selectWeatherNamePreset('거실 밖 날씨')" class="we-name-chip px-3 py-1.5 rounded-full text-xs font-bold tds-press" style="background: var(--tds-surface-subtle); color: var(--tds-ink-secondary);">거실 밖 날씨</button>
-                  </div>
                 </div>
 
                 <!-- Entity ID Info Card -->
@@ -2169,25 +2163,11 @@
       const input = document.getElementById('we-name-input');
       input.value = state.weatherName;
       document.getElementById('we-entity-id').textContent = state.weatherEntityId;
-      updateWeatherNameChips(state.weatherName);
       document.getElementById('weather-edit-page').classList.remove('hidden');
     }
 
     function closeWeatherEdit() {
       document.getElementById('weather-edit-page').classList.add('hidden');
-    }
-
-    function selectWeatherNamePreset(name) {
-      document.getElementById('we-name-input').value = name;
-      updateWeatherNameChips(name);
-    }
-
-    function updateWeatherNameChips(selectedName) {
-      document.querySelectorAll('.we-name-chip').forEach(chip => {
-        const active = chip.textContent.trim() === selectedName;
-        chip.style.background = active ? 'var(--tds-brand-soft)' : 'var(--tds-surface-subtle)';
-        chip.style.color = active ? 'var(--tds-brand-soft-ink)' : 'var(--tds-ink-secondary)';
-      });
     }
 
     function saveWeatherEdit() {

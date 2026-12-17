@@ -12,12 +12,14 @@ import com.jwwhangbo.tossfront_custom_launcher.AppContainer
 import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaConnectionManager
 import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaEntityRegistryRepository
 import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaLightController
+import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaWeatherRepository
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.ConnectionState
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.DiscoveryState
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.EntityDisplayMetadata
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaAuthException
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaControlException
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaDiscoveredEntity
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaDomainPolicy
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.HaPinnedEntitySummary
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.Light
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.LightColorMode
@@ -25,6 +27,9 @@ import com.jwwhangbo.tossfront_custom_launcher.ha.model.LightPowerState
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.OAuthPrompt
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.SavedServer
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.SavedServerProfileSummary
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.Weather
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.WeatherCondition
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.WeatherForecastType
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsIconAsset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,17 +41,25 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import kotlin.math.roundToInt
 
 /**
  * Production [LauncherStateHolder] backed by [HaConnectionManager],
- * [HaEntityRegistryRepository], and [HaLightController].
+ * [HaEntityRegistryRepository], [HaLightController], and [HaWeatherRepository].
  */
 @Stable
 class HaLauncherStateHolder(
     private val connectionManager: HaConnectionManager,
     private val entityRegistryRepository: HaEntityRegistryRepository,
     private val lightController: HaLightController,
+    private val weatherRepository: HaWeatherRepository,
     private val scope: CoroutineScope,
     initialTheme: UiThemePreference = UiThemePreference.Light,
 ) : LauncherStateHolder {
@@ -164,15 +177,14 @@ class HaLauncherStateHolder(
             combine(
                 entityRegistryRepository.observePinnedEntities(),
                 lightController.observePinnedLights(),
-            ) { pinnedSummaries, pinnedLights ->
+                weatherRepository.observePinnedWeather(),
+            ) { pinnedSummaries, pinnedLights, pinnedWeather ->
                 val lightsById = pinnedLights.associateBy { it.entityId }
+                val weatherById = pinnedWeather.associateBy { it.entityId }
                 pinnedSummaries.map { summary ->
-                    val light = lightsById[summary.entityId]
-                    if (light != null) {
-                        light.toUiEntity(isPinned = true)
-                    } else {
-                        summary.toUiEntity()
-                    }
+                    lightsById[summary.entityId]?.toUiEntity(isPinned = true)
+                        ?: weatherById[summary.entityId]?.toUiEntity(isPinned = true)
+                        ?: summary.toUiEntity()
                 }
             }.distinctUntilChanged().collect { merged ->
                 pinnedEntities = merged
@@ -319,6 +331,16 @@ class HaLauncherStateHolder(
             }
     }
 
+    override fun observeEntity(entityId: String): Flow<UiEntity?> {
+        return when (HaDomainPolicy.domainOf(entityId)) {
+            "light" -> observeLightEntity(entityId)
+            "weather" -> observeWeatherEntity(entityId)
+            else -> entityRegistryRepository.observePinnedEntities()
+                .map { summaries -> summaries.find { it.entityId == entityId }?.toUiEntity() }
+                .distinctUntilChanged()
+        }
+    }
+
     override fun observeLightEntity(entityId: String): Flow<UiEntity?> {
         return combine(
             lightController.observeLight(entityId),
@@ -326,6 +348,24 @@ class HaLauncherStateHolder(
         ) { light, pinnedIds ->
             light?.toUiEntity(isPinned = entityId in pinnedIds)
         }.distinctUntilChanged()
+    }
+
+    override fun observeWeatherEntity(entityId: String): Flow<UiEntity?> {
+        return combine(
+            weatherRepository.observeWeather(entityId),
+            entityRegistryRepository.observePinnedEntityIds(),
+        ) { weather, pinnedIds ->
+            weather?.toUiEntity(isPinned = entityId in pinnedIds)
+        }.distinctUntilChanged()
+    }
+
+    override fun refreshWeather(entityId: String) {
+        scope.launch {
+            weatherRepository.refreshWeather(entityId)
+                .onFailure { error ->
+                    emitFeedback(formatControlError(error))
+                }
+        }
     }
 
     override fun toggleEntityPower(entityId: String) {
@@ -406,6 +446,7 @@ fun rememberHaLauncherStateHolder(appContainer: AppContainer): HaLauncherStateHo
             connectionManager = appContainer.haConnectionManager,
             entityRegistryRepository = appContainer.haEntityRegistryRepository,
             lightController = appContainer.haLightController,
+            weatherRepository = appContainer.haWeatherRepository,
             scope = scope,
         )
     }
@@ -479,6 +520,187 @@ internal fun Light.toUiEntity(isPinned: Boolean): UiEntity {
     )
 }
 
+internal fun Weather.toUiEntity(isPinned: Boolean): UiEntity {
+    val (emoji, conditionLabel) = condition.toEmojiAndLabel()
+    val unitSuffix = temperatureUnit?.trim()?.takeIf { it == "°F" || it == "°C" }?.let {
+        if (it == "°F") "°F" else "°"
+    } ?: "°"
+    val tempText = formatWeatherTemp(temperature, unitSuffix)
+
+    val dailyToday = forecasts[WeatherForecastType.DAILY]?.entries?.firstOrNull()
+    val highLowText = if (dailyToday?.temperature != null && dailyToday.temperatureLow != null) {
+        "최고 ${formatWeatherTemp(dailyToday.temperature, unitSuffix)} / 최저 ${formatWeatherTemp(dailyToday.temperatureLow, unitSuffix)}"
+    } else if (dailyToday?.temperature != null) {
+        "최고 ${formatWeatherTemp(dailyToday.temperature, unitSuffix)}"
+    } else {
+        null
+    }
+
+    val metaParts = listOfNotNull(
+        area?.takeIf { it.isNotBlank() },
+        highLowText,
+    )
+    val metaText = if (metaParts.isNotEmpty()) {
+        metaParts.joinToString(" · ")
+    } else if (!isAvailable) {
+        "연결 상태를 확인해 주세요"
+    } else {
+        entityId
+    }
+
+    val hourlyEntries = forecasts[WeatherForecastType.HOURLY]?.entries.orEmpty()
+    val hourlySlots = hourlyEntries.take(4).map { entry ->
+        val (slotEmoji, _) = entry.condition.toEmojiAndLabel()
+        val pop = entry.precipitationProbability?.roundToInt()?.takeIf { it >= 10 }?.let { "$it%" }
+        UiWeatherHourlySlot(
+            timeLabel = formatForecastHour(entry.datetime),
+            emoji = slotEmoji,
+            tempText = formatWeatherTemp(entry.temperature, unitSuffix),
+            precipitationText = pop,
+        )
+    }
+
+    val (badgeText, badgeTone) = resolveWeatherBadge(
+        isAvailable = isAvailable,
+        condition = condition,
+        windSpeed = windSpeed,
+        uvIndex = uvIndex,
+        firstHourlyPop = hourlyEntries.firstOrNull()?.precipitationProbability,
+    )
+
+    val subMetricParts = buildList {
+        apparentTemperature?.let { add("체감 ${formatWeatherTemp(it, unitSuffix)}") }
+        humidity?.let { add("습도 ${it.roundToInt()}%") }
+        if (size < 2) {
+            windSpeed?.let { speed ->
+                val speedUnit = windSpeedUnit?.takeIf { it.isNotBlank() } ?: "m/s"
+                add("풍속 ${speed.roundToInt()}$speedUnit")
+            }
+        }
+    }.take(2)
+    val subMetricText = subMetricParts.joinToString(" · ")
+
+    val weatherInfo = UiWeatherInfo(
+        emoji = emoji,
+        conditionLabel = conditionLabel,
+        temperatureText = tempText,
+        metaText = metaText,
+        statusBadgeText = badgeText,
+        statusBadgeTone = badgeTone,
+        subMetricText = subMetricText,
+        hourlyForecast = hourlySlots,
+    )
+
+    val subtitle = if (!isAvailable) {
+        "연결 불가"
+    } else if (temperature != null) {
+        "$conditionLabel · $tempText"
+    } else {
+        conditionLabel
+    }
+
+    return UiEntity(
+        entityId = entityId,
+        domain = UiEntityDomain.Weather,
+        icon = TdsIconAsset.Sun,
+        categoryLabel = "날씨",
+        name = name,
+        area = area.orEmpty(),
+        isPinned = isPinned,
+        isOn = false,
+        isAvailable = isAvailable,
+        isSupportedOverride = true,
+        supportsBrightness = false,
+        supportsColorTemp = false,
+        supportsColor = false,
+        onSubtitle = subtitle,
+        offSubtitle = subtitle,
+        weatherInfo = weatherInfo,
+    )
+}
+
+private fun formatWeatherTemp(value: Double?, unitSuffix: String): String {
+    if (value == null) return "--$unitSuffix"
+    return "${value.roundToInt()}$unitSuffix"
+}
+
+private fun formatForecastHour(rawDatetime: String): String {
+    val hour = runCatching {
+        ZonedDateTime.parse(rawDatetime)
+            .withZoneSameInstant(ZoneId.systemDefault())
+            .hour
+    }.recoverCatching {
+        OffsetDateTime.parse(rawDatetime)
+            .atZoneSameInstant(ZoneId.systemDefault())
+            .hour
+    }.recoverCatching {
+        LocalDateTime.parse(rawDatetime).hour
+    }.getOrNull()
+
+    return if (hour != null) {
+        "%02d시".format(hour)
+    } else {
+        rawDatetime.take(5)
+    }
+}
+
+private fun resolveWeatherBadge(
+    isAvailable: Boolean,
+    condition: WeatherCondition,
+    windSpeed: Double?,
+    uvIndex: Double?,
+    firstHourlyPop: Double?,
+): Pair<String, UiWeatherBadgeTone> {
+    if (!isAvailable) {
+        return "연결 불가" to UiWeatherBadgeTone.Danger
+    }
+    if (condition in setOf(
+            WeatherCondition.LIGHTNING,
+            WeatherCondition.LIGHTNING_RAINY,
+            WeatherCondition.POURING,
+            WeatherCondition.EXCEPTIONAL,
+            WeatherCondition.HAIL,
+        )
+    ) {
+        return "기상 주의" to UiWeatherBadgeTone.Danger
+    }
+    if (condition == WeatherCondition.WINDY ||
+        condition == WeatherCondition.WINDY_VARIANT ||
+        (windSpeed != null && windSpeed >= 9.0)
+    ) {
+        return "강풍 주의" to UiWeatherBadgeTone.Warning
+    }
+    if (firstHourlyPop != null && firstHourlyPop >= 50.0) {
+        return "강수 ${firstHourlyPop.roundToInt()}%" to UiWeatherBadgeTone.Brand
+    }
+    if (uvIndex != null) {
+        return when {
+            uvIndex >= 6.0 -> "자외선 높음" to UiWeatherBadgeTone.Warning
+            uvIndex >= 3.0 -> "자외선 보통" to UiWeatherBadgeTone.Brand
+            else -> "자외선 낮음" to UiWeatherBadgeTone.Good
+        }
+    }
+    return "실시간" to UiWeatherBadgeTone.Good
+}
+
+private fun WeatherCondition.toEmojiAndLabel(): Pair<String, String> = when (this) {
+    WeatherCondition.SUNNY -> "☀️" to "맑음"
+    WeatherCondition.CLEAR_NIGHT -> "🌙" to "맑은 밤"
+    WeatherCondition.PARTLY_CLOUDY -> "⛅" to "구름 많음"
+    WeatherCondition.CLOUDY -> "☁️" to "흐림"
+    WeatherCondition.RAINY -> "🌧️" to "비"
+    WeatherCondition.POURING -> "🌧️" to "폭우"
+    WeatherCondition.LIGHTNING -> "🌩️" to "낙뢰"
+    WeatherCondition.LIGHTNING_RAINY -> "⛈️" to "뇌우"
+    WeatherCondition.SNOWY -> "🌨️" to "눈"
+    WeatherCondition.SNOWY_RAINY -> "🌨️" to "비/눈"
+    WeatherCondition.FOG -> "🌫️" to "안개"
+    WeatherCondition.HAIL -> "🌨️" to "우박"
+    WeatherCondition.WINDY, WeatherCondition.WINDY_VARIANT -> "💨" to "강풍"
+    WeatherCondition.EXCEPTIONAL -> "⚠️" to "특보"
+    WeatherCondition.UNAVAILABLE, WeatherCondition.UNKNOWN -> "🌤️" to "정보 없음"
+}
+
 internal fun HaDiscoveredEntity.toUiEntity(isPinnedOverride: Boolean = isPinned): UiEntity {
     val uiDomain = domain.toUiEntityDomain()
     return UiEntity(
@@ -517,6 +739,7 @@ internal fun HaPinnedEntitySummary.toUiEntity(): UiEntity {
 
 private fun String.toUiEntityDomain(): UiEntityDomain = when (lowercase()) {
     "light" -> UiEntityDomain.Light
+    "weather" -> UiEntityDomain.Weather
     "climate", "fan", "humidifier" -> UiEntityDomain.Climate
     "switch", "input_boolean" -> UiEntityDomain.Switch
     else -> UiEntityDomain.Other
@@ -524,6 +747,7 @@ private fun String.toUiEntityDomain(): UiEntityDomain = when (lowercase()) {
 
 private fun String.toTdsIconAsset(): TdsIconAsset = when (lowercase()) {
     "light" -> TdsIconAsset.Bulb
+    "weather" -> TdsIconAsset.Sun
     "fan" -> TdsIconAsset.Fan
     "switch", "input_boolean" -> TdsIconAsset.Plug
     else -> TdsIconAsset.Generic
@@ -531,6 +755,7 @@ private fun String.toTdsIconAsset(): TdsIconAsset = when (lowercase()) {
 
 private fun String.toCategoryLabel(): String = when (lowercase()) {
     "light" -> "조명"
+    "weather" -> "날씨"
     "climate" -> "냉난방"
     "fan" -> "공기청정기 · 팬"
     "switch", "input_boolean" -> "스위치"

@@ -27,10 +27,39 @@ import kotlinx.coroutines.flow.map
 
 enum class UiEntityDomain(val isSupported: Boolean) {
     Light(isSupported = true),
+    Weather(isSupported = true),
     Climate(isSupported = false),
     Switch(isSupported = false),
     Other(isSupported = false),
 }
+
+enum class UiWeatherBadgeTone {
+    Good,
+    Brand,
+    Warning,
+    Danger,
+    Neutral,
+}
+
+@Immutable
+data class UiWeatherHourlySlot(
+    val timeLabel: String,
+    val emoji: String,
+    val tempText: String,
+    val precipitationText: String? = null,
+)
+
+@Immutable
+data class UiWeatherInfo(
+    val emoji: String,
+    val conditionLabel: String,
+    val temperatureText: String,
+    val metaText: String,
+    val statusBadgeText: String,
+    val statusBadgeTone: UiWeatherBadgeTone,
+    val subMetricText: String,
+    val hourlyForecast: List<UiWeatherHourlySlot>,
+)
 
 enum class UiThemePreference {
     Light,
@@ -71,6 +100,7 @@ data class UiEntity(
     val moodColorLabel: String = "따뜻한 백색",
     val onSubtitle: String = "켜짐",
     val offSubtitle: String = "꺼짐",
+    val weatherInfo: UiWeatherInfo? = null,
 ) {
     val isSupported: Boolean get() = isSupportedOverride ?: domain.isSupported
 }
@@ -179,6 +209,33 @@ object WireframeSampleData {
     )
 
     val Entities: List<UiEntity> = listOf(
+        UiEntity(
+            entityId = "weather.forecast_home",
+            domain = UiEntityDomain.Weather,
+            icon = TdsIconAsset.Sun,
+            categoryLabel = "날씨",
+            name = "우리 집 날씨",
+            area = "서울 강남구",
+            isPinned = true,
+            isOn = false,
+            onSubtitle = "맑음 · 2°",
+            offSubtitle = "맑음 · 2°",
+            weatherInfo = UiWeatherInfo(
+                emoji = "☀️",
+                conditionLabel = "맑음",
+                temperatureText = "2°",
+                metaText = "서울 강남구 · 최고 4° / 최저 -3°",
+                statusBadgeText = "미세 좋음",
+                statusBadgeTone = UiWeatherBadgeTone.Good,
+                subMetricText = "체감 -2° · 습도 42%",
+                hourlyForecast = listOf(
+                    UiWeatherHourlySlot("13시", "☀️", "3°"),
+                    UiWeatherHourlySlot("15시", "🌤️", "4°"),
+                    UiWeatherHourlySlot("18시", "⛅", "1°"),
+                    UiWeatherHourlySlot("21시", "🌙", "-1°"),
+                ),
+            ),
+        ),
         UiEntity(
             entityId = "light.living_room_main",
             domain = UiEntityDomain.Light,
@@ -348,7 +405,10 @@ interface LauncherStateHolder {
     fun updateEntityMetadata(entityId: String, name: String, area: String)
     suspend fun reimportEntityMetadataFromServer(entityId: String): Result<EntityDisplayMetadata>
 
+    fun observeEntity(entityId: String): Flow<UiEntity?>
     fun observeLightEntity(entityId: String): Flow<UiEntity?>
+    fun observeWeatherEntity(entityId: String): Flow<UiEntity?>
+    fun refreshWeather(entityId: String)
     fun toggleEntityPower(entityId: String)
     fun turnOnLight(entityId: String)
     fun turnOffLight(entityId: String)
@@ -536,8 +596,18 @@ class FakeLauncherStateHolder(
         return Result.success(EntityDisplayMetadata(name = existing.name, area = existing.area))
     }
 
+    override fun observeEntity(entityId: String): Flow<UiEntity?> =
+        entitiesFlow.map { list -> list.find { it.entityId == entityId } }
+
     override fun observeLightEntity(entityId: String): Flow<UiEntity?> =
         entitiesFlow.map { list -> list.find { it.entityId == entityId } }
+
+    override fun observeWeatherEntity(entityId: String): Flow<UiEntity?> =
+        entitiesFlow.map { list -> list.find { it.entityId == entityId && it.domain == UiEntityDomain.Weather } }
+
+    override fun refreshWeather(entityId: String) {
+        _snackbarEvents.tryEmit("날씨 정보를 새로고침했어요.")
+    }
 
     override fun toggleEntityPower(entityId: String) {
         if (!serverSummary.isConnected) return

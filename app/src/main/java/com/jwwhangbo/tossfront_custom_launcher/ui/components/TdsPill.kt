@@ -30,6 +30,7 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tdsPressable
 
 enum class TdsBadgeTone {
     Brand,
+    Good,
     Neutral,
     Warning,
     Danger,
@@ -77,6 +78,7 @@ fun TdsStatusBadge(
     val colors = TdsTheme.colors
     val (bg, fg) = when (tone) {
         TdsBadgeTone.Brand -> colors.brandSoft to colors.brandSoftInk
+        TdsBadgeTone.Good -> colors.green.copy(alpha = 0.14f) to colors.green
         TdsBadgeTone.Neutral -> colors.chip to colors.inkMuted
         TdsBadgeTone.Warning -> colors.orangeSoft to colors.orange
         TdsBadgeTone.Danger -> colors.redSoft to colors.red

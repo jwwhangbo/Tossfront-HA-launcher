@@ -47,13 +47,14 @@ import com.jwwhangbo.tossfront_custom_launcher.ha.model.ConnectionState
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.FakeLauncherStateHolder
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.LauncherStateHolder
+import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiEntityDomain
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.rememberFakeLauncherStateHolder
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.automation.AutomationScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.discovery.DiscoverySettingsScreen
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.edit.EntityEditScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.home.HomeScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.home.HomeUiState
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.light.LightDetailScreen
-import com.jwwhangbo.tossfront_custom_launcher.ui.screens.light.LightEditScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.pin.PinEntitiesScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.HaLoginBottomSheet
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.SavedServersScreen
@@ -147,7 +148,15 @@ fun LauncherApp(
                                 pinnedEntities = stateHolder.pinnedEntities,
                             ),
                             onEntityClick = { entityId ->
-                                navController.navigate(AppRoute.LightDetail(entityId))
+                                val clicked = stateHolder.pinnedEntities.find { it.entityId == entityId }
+                                if (clicked?.domain == UiEntityDomain.Weather) {
+                                    stateHolder.refreshWeather(entityId)
+                                } else {
+                                    navController.navigate(AppRoute.LightDetail(entityId))
+                                }
+                            },
+                            onWeatherEditClick = { entityId ->
+                                navController.navigate(AppRoute.EntityEdit(entityId))
                             },
                             onToggleEntityPower = { entityId ->
                                 stateHolder.toggleEntityPower(entityId)
@@ -229,7 +238,7 @@ fun LauncherApp(
                             LightDetailScreen(
                                 light = currentLight,
                                 onBackClick = { navController.popBackStack() },
-                                onEditClick = { navController.navigate(AppRoute.LightEdit(currentLight.entityId)) },
+                                onEditClick = { navController.navigate(AppRoute.EntityEdit(currentLight.entityId)) },
                                 onTurnOn = { stateHolder.turnOnLight(currentLight.entityId) },
                                 onTurnOff = { stateHolder.turnOffLight(currentLight.entityId) },
                                 onBrightnessChange = { stateHolder.setLightBrightness(currentLight.entityId, it) },
@@ -245,7 +254,7 @@ fun LauncherApp(
                         }
                     }
 
-                    composable<AppRoute.LightEdit>(
+                    composable<AppRoute.EntityEdit>(
                         enterTransition = {
                             slideIntoContainer(
                                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
@@ -259,32 +268,33 @@ fun LauncherApp(
                             ) + fadeOut(animationSpec = tween(PAGE_SLIDE_MS))
                         },
                     ) { backStack ->
-                        val route = backStack.toRoute<AppRoute.LightEdit>()
-                        val initialLight = remember(route.entityId) {
+                        val route = backStack.toRoute<AppRoute.EntityEdit>()
+                        val initialEntity = remember(route.entityId) {
                             stateHolder.pinnedEntities.find { it.entityId == route.entityId }
+                                ?: stateHolder.discoveredEntities.find { it.entityId == route.entityId }
                         }
-                        val light by remember(stateHolder, route.entityId) {
-                            stateHolder.observeLightEntity(route.entityId)
-                        }.collectAsState(initial = initialLight)
+                        val entity by remember(stateHolder, route.entityId) {
+                            stateHolder.observeEntity(route.entityId)
+                        }.collectAsState(initial = initialEntity)
 
-                        val currentLight = light
-                        if (currentLight != null) {
-                            LightEditScreen(
-                                light = currentLight,
+                        val currentEntity = entity
+                        if (currentEntity != null) {
+                            EntityEditScreen(
+                                entity = currentEntity,
                                 knownAreas = stateHolder.knownAreas,
                                 onBackClick = { navController.popBackStack() },
                                 onSaveClick = { name, area ->
-                                    stateHolder.updateEntityMetadata(currentLight.entityId, name, area)
+                                    stateHolder.updateEntityMetadata(currentEntity.entityId, name, area)
                                     navController.popBackStack()
                                 },
                                 onResetFromServer = {
-                                    stateHolder.reimportEntityMetadataFromServer(currentLight.entityId)
+                                    stateHolder.reimportEntityMetadataFromServer(currentEntity.entityId)
                                 },
                                 onTogglePin = { shouldPin ->
                                     if (shouldPin) {
-                                        stateHolder.pinEntity(currentLight.entityId)
+                                        stateHolder.pinEntity(currentEntity.entityId)
                                     } else {
-                                        stateHolder.unpinEntity(currentLight.entityId)
+                                        stateHolder.unpinEntity(currentEntity.entityId)
                                     }
                                 },
                                 applySystemBarPadding = applySystemBarPadding,

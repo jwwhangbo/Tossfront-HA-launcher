@@ -72,6 +72,7 @@ fun HomeScreen(
     onOpenPinEntities: () -> Unit,
     onConnectFromSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onWeatherEditClick: (String) -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -111,6 +112,7 @@ fun HomeScreen(
                     entities = state.pinnedEntities,
                     onEntityClick = onEntityClick,
                     onTogglePower = onToggleEntityPower,
+                    onWeatherEditClick = onWeatherEditClick,
                 )
             }
         }
@@ -246,15 +248,21 @@ private fun HomeEntityBentoGrid(
     entities: List<UiEntity>,
     onEntityClick: (String) -> Unit,
     onTogglePower: (String) -> Unit,
+    onWeatherEditClick: (String) -> Unit,
 ) {
-    val rows = entities.chunked(2)
     Column(verticalArrangement = Arrangement.spacedBy(TdsTheme.spacing.gridGutter)) {
-        rows.forEach { rowEntities ->
+        val pendingRow = mutableListOf<UiEntity>()
+
+        @Composable
+        fun flushPendingRow() {
+            if (pendingRow.isEmpty()) return
+            val rowItems = pendingRow.toList()
+            pendingRow.clear()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(TdsTheme.spacing.gridGutter),
             ) {
-                rowEntities.forEach { entity ->
+                rowItems.forEach { entity ->
                     HomeEntityTile(
                         entity = entity,
                         onClick = { onEntityClick(entity.entityId) },
@@ -262,11 +270,30 @@ private fun HomeEntityBentoGrid(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (rowEntities.size == 1) {
+                if (rowItems.size == 1) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
+
+        entities.forEach { entity ->
+            val weather = entity.weatherInfo
+            if (entity.domain == UiEntityDomain.Weather && weather != null) {
+                flushPendingRow()
+                HomeWeatherCard(
+                    entity = entity,
+                    weather = weather,
+                    onCardClick = { onEntityClick(entity.entityId) },
+                    onEditClick = { onWeatherEditClick(entity.entityId) },
+                )
+            } else {
+                pendingRow.add(entity)
+                if (pendingRow.size == 2) {
+                    flushPendingRow()
+                }
+            }
+        }
+        flushPendingRow()
     }
 }
 

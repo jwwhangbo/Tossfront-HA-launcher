@@ -60,6 +60,7 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tdsPressable
 enum class PinEntityFilter {
     All,
     Light,
+    Weather,
     Climate,
     Switch,
 }
@@ -110,6 +111,7 @@ fun PinEntitiesScreen(
             val domainMatches = when (activeFilter) {
                 PinEntityFilter.All -> true
                 PinEntityFilter.Light -> entity.domain == UiEntityDomain.Light
+                PinEntityFilter.Weather -> entity.domain == UiEntityDomain.Weather
                 PinEntityFilter.Climate -> entity.domain == UiEntityDomain.Climate
                 PinEntityFilter.Switch -> entity.domain == UiEntityDomain.Switch
             }
@@ -200,6 +202,11 @@ fun PinEntitiesScreen(
                     text = stringResource(R.string.pin_filter_light),
                     selected = activeFilter == PinEntityFilter.Light,
                     onClick = { activeFilter = PinEntityFilter.Light },
+                )
+                TdsFilterChip(
+                    text = stringResource(R.string.pin_filter_weather),
+                    selected = activeFilter == PinEntityFilter.Weather,
+                    onClick = { activeFilter = PinEntityFilter.Weather },
                 )
                 TdsFilterChip(
                     text = stringResource(R.string.pin_filter_climate),

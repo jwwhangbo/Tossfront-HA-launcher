@@ -3,6 +3,7 @@ package com.jwwhangbo.tossfront_custom_launcher.ui.model
 import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaConnectionManager
 import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaEntityRegistryRepository
 import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaLightController
+import com.jwwhangbo.tossfront_custom_launcher.ha.api.HaWeatherRepository
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.ConnectionState
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.DiscoveryState
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.EntityDisplayMetadata
@@ -19,6 +20,11 @@ import com.jwwhangbo.tossfront_custom_launcher.ha.model.OAuthPrompt
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.RgbColor
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.SavedServer
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.SavedServerProfileSummary
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.Weather
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.WeatherCondition
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.WeatherForecast
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.WeatherForecastEntry
+import com.jwwhangbo.tossfront_custom_launcher.ha.model.WeatherForecastType
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -56,6 +62,7 @@ class HaLauncherStateHolderTest {
             connectionManager = conn,
             entityRegistryRepository = repo,
             lightController = lightCtrl,
+            weatherRepository = FakeHaWeatherRepository(),
             scope = testScope,
         )
 
@@ -124,6 +131,7 @@ class HaLauncherStateHolderTest {
             connectionManager = conn,
             entityRegistryRepository = repo,
             lightController = lightCtrl,
+            weatherRepository = FakeHaWeatherRepository(),
             scope = testScope,
         )
 
@@ -179,6 +187,7 @@ class HaLauncherStateHolderTest {
             connectionManager = conn,
             entityRegistryRepository = repo,
             lightController = lightCtrl,
+            weatherRepository = FakeHaWeatherRepository(),
             scope = testScope,
         )
         advanceUntilIdle()
@@ -255,6 +264,166 @@ class HaLauncherStateHolderTest {
         assertEquals(1, conn.signOutCalls)
         assertEquals(listOf("srv-1"), conn.purgedServerIds)
         assertEquals(1, conn.clearAllCalls)
+        testScope.cancel()
+    }
+
+    @Test
+    fun `merges pinned weather entity with forecasts and dispatches refreshWeather`() = runTest {
+        val conn = FakeHaConnectionManager()
+        val repo = FakeHaEntityRegistryRepository()
+        val lightCtrl = FakeHaLightController()
+        val weatherRepo = FakeHaWeatherRepository()
+
+        val errors = mutableListOf<Throwable>()
+        val testScope = CoroutineScope(
+            SupervisorJob() + UnconfinedTestDispatcher(testScheduler) + CoroutineExceptionHandler { _, e -> errors.add(e) },
+        )
+        val holder = HaLauncherStateHolder(
+            connectionManager = conn,
+            entityRegistryRepository = repo,
+            lightController = lightCtrl,
+            weatherRepository = weatherRepo,
+            scope = testScope,
+        )
+
+        val snackbarMessages = mutableListOf<String>()
+        val snackbarJob = launch { holder.snackbarEvents.collect { snackbarMessages.add(it) } }
+
+        val sampleWeather = Weather(
+            entityId = "weather.forecast_home",
+            name = "우리 집 날씨",
+            area = "서울 강남구",
+            condition = WeatherCondition.SUNNY,
+            rawCondition = "sunny",
+            isAvailable = true,
+            temperature = 2.4,
+            temperatureUnit = "°C",
+            apparentTemperature = -1.8,
+            dewPoint = null,
+            humidity = 42.0,
+            pressure = null,
+            pressureUnit = null,
+            windSpeed = 3.0,
+            windSpeedUnit = "m/s",
+            windBearing = null,
+            windGustSpeed = null,
+            cloudCoverage = null,
+            uvIndex = 2.0,
+            visibility = null,
+            visibilityUnit = null,
+            precipitationUnit = null,
+            ozone = null,
+            supportedForecastTypes = setOf(WeatherForecastType.DAILY, WeatherForecastType.HOURLY),
+            forecasts = mapOf(
+                WeatherForecastType.DAILY to WeatherForecast(
+                    entries = listOf(
+                        WeatherForecastEntry(
+                            datetime = "2026-12-17T00:00:00",
+                            condition = WeatherCondition.SUNNY,
+                            rawCondition = "sunny",
+                            temperature = 4.0,
+                            temperatureLow = -3.0,
+                            apparentTemperature = null,
+                            precipitation = null,
+                            precipitationProbability = null,
+                            humidity = null,
+                            pressure = null,
+                            windSpeed = null,
+                            windBearing = null,
+                            windGustSpeed = null,
+                            cloudCoverage = null,
+                            uvIndex = null,
+                            isDaytime = true,
+                        ),
+                    ),
+                    fetchedAtEpochMs = 1_000L,
+                ),
+                WeatherForecastType.HOURLY to WeatherForecast(
+                    entries = listOf(
+                        WeatherForecastEntry(
+                            datetime = "2026-12-17T13:00:00",
+                            condition = WeatherCondition.SUNNY,
+                            rawCondition = "sunny",
+                            temperature = 3.0,
+                            temperatureLow = null,
+                            apparentTemperature = null,
+                            precipitation = null,
+                            precipitationProbability = 5.0,
+                            humidity = null,
+                            pressure = null,
+                            windSpeed = null,
+                            windBearing = null,
+                            windGustSpeed = null,
+                            cloudCoverage = null,
+                            uvIndex = null,
+                            isDaytime = true,
+                        ),
+                        WeatherForecastEntry(
+                            datetime = "2026-12-17T15:00:00",
+                            condition = WeatherCondition.RAINY,
+                            rawCondition = "rainy",
+                            temperature = 4.0,
+                            temperatureLow = null,
+                            apparentTemperature = null,
+                            precipitation = null,
+                            precipitationProbability = 80.0,
+                            humidity = null,
+                            pressure = null,
+                            windSpeed = null,
+                            windBearing = null,
+                            windGustSpeed = null,
+                            cloudCoverage = null,
+                            uvIndex = null,
+                            isDaytime = true,
+                        ),
+                    ),
+                    fetchedAtEpochMs = 1_000L,
+                ),
+            ),
+        )
+
+        repo.pinnedSummariesFlow.value = listOf(
+            HaPinnedEntitySummary("weather.forecast_home", "weather", "우리 집 날씨", "서울 강남구", "sunny", isAvailable = true, isSupported = true),
+        )
+        repo.pinnedIdsFlow.value = listOf("weather.forecast_home")
+        weatherRepo.pinnedWeatherFlow.value = listOf(sampleWeather)
+        advanceUntilIdle()
+
+        assertEquals(1, holder.pinnedEntities.size)
+        val uiWeatherEntity = holder.pinnedEntities.first()
+        assertEquals(UiEntityDomain.Weather, uiWeatherEntity.domain)
+        assertTrue(uiWeatherEntity.isSupported)
+        assertFalse(uiWeatherEntity.isOn)
+        val info = uiWeatherEntity.weatherInfo
+        assertNotNull(info)
+        assertEquals("☀️", info!!.emoji)
+        assertEquals("맑음", info.conditionLabel)
+        assertEquals("2°", info.temperatureText)
+        assertEquals("서울 강남구 · 최고 4° / 최저 -3°", info.metaText)
+        assertEquals("자외선 낮음", info.statusBadgeText)
+        assertEquals(UiWeatherBadgeTone.Good, info.statusBadgeTone)
+        assertEquals("체감 -2° · 습도 42%", info.subMetricText)
+        assertEquals(2, info.hourlyForecast.size)
+        assertEquals("13시", info.hourlyForecast[0].timeLabel)
+        assertEquals(null, info.hourlyForecast[0].precipitationText)
+        assertEquals("15시", info.hourlyForecast[1].timeLabel)
+        assertEquals("80%", info.hourlyForecast[1].precipitationText)
+
+        val observed = holder.observeWeatherEntity("weather.forecast_home").first()
+        assertEquals(uiWeatherEntity, observed)
+
+        holder.refreshWeather("weather.forecast_home")
+        advanceUntilIdle()
+        assertEquals(listOf("weather.forecast_home"), weatherRepo.refreshedEntityIds)
+
+        weatherRepo.nextRefreshError = HaControlException.Disconnected()
+        holder.refreshWeather("weather.forecast_home")
+        advanceUntilIdle()
+        assertEquals(1, snackbarMessages.size)
+        assertTrue(snackbarMessages.first().contains("연결되어 있지 않아요"))
+
+        assertTrue("Unexpected errors: $errors", errors.isEmpty())
+        snackbarJob.cancel()
         testScope.cancel()
     }
 
@@ -370,5 +539,39 @@ class HaLauncherStateHolderTest {
             record("hs:$entityId:$hue:$saturation")
         override suspend fun setRgbColor(entityId: String, red: Int, green: Int, blue: Int, brightnessPercent: Int?) =
             record("rgb:$entityId:$red:$green:$blue")
+    }
+
+    private class FakeHaWeatherRepository : HaWeatherRepository {
+        val pinnedWeatherFlow = MutableStateFlow<List<Weather>>(emptyList())
+        val refreshedEntityIds = mutableListOf<String>()
+        var nextRefreshError: Throwable? = null
+
+        override fun observePinnedWeather(): Flow<List<Weather>> = pinnedWeatherFlow
+
+        override fun observeWeather(entityId: String): Flow<Weather?> =
+            pinnedWeatherFlow.map { list -> list.find { it.entityId == entityId } }
+
+        override suspend fun getForecast(entityId: String, type: WeatherForecastType): Result<WeatherForecast> {
+            val weather = pinnedWeatherFlow.value.find { it.entityId == entityId }
+            val forecast = weather?.forecasts?.get(type)
+            return if (forecast != null) {
+                Result.success(forecast)
+            } else {
+                Result.failure(HaControlException.UnsupportedCapability(entityId, type.wireValue))
+            }
+        }
+
+        override suspend fun refreshWeather(entityId: String): Result<Weather> {
+            refreshedEntityIds.add(entityId)
+            nextRefreshError?.let { err ->
+                nextRefreshError = null
+                return Result.failure(err)
+            }
+            val weather = pinnedWeatherFlow.value.find { it.entityId == entityId }
+                ?: return Result.failure(HaControlException.EntityNotFound(entityId))
+            return Result.success(weather)
+        }
+
+        override suspend fun refreshPinnedWeather(): Result<Unit> = Result.success(Unit)
     }
 }

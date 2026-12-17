@@ -22,7 +22,7 @@ sealed interface AppRoute {
     data class LightDetail(val entityId: String) : AppRoute
 
     @Serializable
-    data class LightEdit(val entityId: String) : AppRoute
+    data class EntityEdit(val entityId: String) : AppRoute
 
     @Serializable
     data object PinEntities : AppRoute

@@ -1,4 +1,4 @@
-package com.jwwhangbo.tossfront_custom_launcher.ui.screens.light
+package com.jwwhangbo.tossfront_custom_launcher.ui.screens.edit
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,30 +45,78 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsSubtleBox
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsTextField
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiEntity
+import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiEntityDomain
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiLightPresets
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.WireframeSampleData
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 import kotlinx.coroutines.launch
 
+@Immutable
+data class EntityEditConfig(
+    val title: String,
+    val subtitle: String,
+    val nameLabel: String,
+    val namePlaceholder: String,
+    val showAreaSection: Boolean = true,
+    val infoBadgeText: String,
+    val infoBadgeTone: TdsBadgeTone,
+    val showServerResetAndPinActions: Boolean = true,
+    val saveButtonText: String,
+)
+
+@Composable
+fun rememberEntityEditConfig(entity: UiEntity): EntityEditConfig {
+    return when (entity.domain) {
+        UiEntityDomain.Weather -> EntityEditConfig(
+            title = stringResource(R.string.route_title_weather_edit),
+            subtitle = stringResource(R.string.weather_edit_subtitle),
+            nameLabel = stringResource(R.string.weather_edit_name_label),
+            namePlaceholder = stringResource(R.string.weather_edit_name_placeholder),
+            showAreaSection = false,
+            infoBadgeText = stringResource(R.string.weather_edit_two_col_badge),
+            infoBadgeTone = TdsBadgeTone.Brand,
+            showServerResetAndPinActions = false,
+            saveButtonText = stringResource(R.string.weather_edit_save_cta),
+        )
+        UiEntityDomain.Light,
+        UiEntityDomain.Climate,
+        UiEntityDomain.Switch,
+        UiEntityDomain.Other -> EntityEditConfig(
+            title = stringResource(R.string.route_title_light_edit),
+            subtitle = stringResource(R.string.light_edit_subtitle),
+            nameLabel = stringResource(R.string.light_edit_name_label),
+            namePlaceholder = stringResource(R.string.light_edit_name_placeholder),
+            showAreaSection = true,
+            infoBadgeText = stringResource(
+                if (entity.isPinned) R.string.light_edit_pinned_badge else R.string.light_edit_unpinned_badge,
+            ),
+            infoBadgeTone = if (entity.isPinned) TdsBadgeTone.Brand else TdsBadgeTone.Neutral,
+            showServerResetAndPinActions = true,
+            saveButtonText = stringResource(R.string.action_save),
+        )
+    }
+}
+
 /**
- * Full-screen Light metadata edit page (display name, Area/room suggestions, server default reset,
- * pin/unpin toggle, Entity ID readout).
+ * Reusable full-screen entity metadata edit page shared across lights, weather cards,
+ * and other Home Assistant devices.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LightEditScreen(
-    light: UiEntity,
+fun EntityEditScreen(
+    entity: UiEntity,
     knownAreas: List<String>,
     onBackClick: () -> Unit,
     onSaveClick: (name: String, area: String) -> Unit,
-    onResetFromServer: suspend () -> Result<EntityDisplayMetadata>,
-    onTogglePin: (shouldPin: Boolean) -> Unit,
+    onResetFromServer: (suspend () -> Result<EntityDisplayMetadata>)? = null,
+    onTogglePin: ((shouldPin: Boolean) -> Unit)? = null,
+    config: EntityEditConfig = rememberEntityEditConfig(entity),
     modifier: Modifier = Modifier,
     applySystemBarPadding: Boolean = true,
 ) {
     val coroutineScope = rememberCoroutineScope()
-    var nameInput by rememberSaveable(light.entityId) { mutableStateOf(light.name) }
-    var areaInput by rememberSaveable(light.entityId) { mutableStateOf(light.area) }
+    var nameInput by rememberSaveable(entity.entityId) { mutableStateOf(entity.name) }
+    var areaInput by rememberSaveable(entity.entityId) { mutableStateOf(entity.area) }
     var isResetting by remember { mutableStateOf(false) }
 
     val areaSuggestions = remember(knownAreas) {
@@ -84,8 +133,8 @@ fun LightEditScreen(
             .then(if (applySystemBarPadding) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier),
     ) {
         TdsSubPageTopBar(
-            title = stringResource(R.string.route_title_light_edit),
-            subtitle = stringResource(R.string.light_edit_subtitle),
+            title = config.title,
+            subtitle = config.subtitle,
             onBackClick = onBackClick,
         )
 
@@ -102,7 +151,7 @@ fun LightEditScreen(
                 contentPadding = PaddingValues(20.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.light_edit_name_label),
+                    text = config.nameLabel,
                     style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.Bold),
                     color = TdsTheme.colors.inkPrimary,
                     modifier = Modifier.padding(bottom = 10.dp),
@@ -110,37 +159,39 @@ fun LightEditScreen(
                 TdsTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    placeholder = stringResource(R.string.light_edit_name_placeholder),
+                    placeholder = config.namePlaceholder,
                 )
             }
 
-            TdsCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(20.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.light_edit_area_label),
-                    style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.Bold),
-                    color = TdsTheme.colors.inkPrimary,
-                    modifier = Modifier.padding(bottom = 10.dp),
-                )
-                TdsTextField(
-                    value = areaInput,
-                    onValueChange = { areaInput = it },
-                    placeholder = stringResource(R.string.light_edit_area_placeholder),
-                )
-                FlowRow(
-                    modifier = Modifier.padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            if (config.showAreaSection) {
+                TdsCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(20.dp),
                 ) {
-                    areaSuggestions.forEach { preset ->
-                        TdsFilterChip(
-                            text = preset,
-                            selected = areaInput.trim() == preset,
-                            useSoftSelection = true,
-                            onClick = { areaInput = preset },
-                        )
+                    Text(
+                        text = stringResource(R.string.light_edit_area_label),
+                        style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.Bold),
+                        color = TdsTheme.colors.inkPrimary,
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                    TdsTextField(
+                        value = areaInput,
+                        onValueChange = { areaInput = it },
+                        placeholder = stringResource(R.string.light_edit_area_placeholder),
+                    )
+                    FlowRow(
+                        modifier = Modifier.padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        areaSuggestions.forEach { preset ->
+                            TdsFilterChip(
+                                text = preset,
+                                selected = areaInput.trim() == preset,
+                                useSoftSelection = true,
+                                onClick = { areaInput = preset },
+                            )
+                        }
                     }
                 }
             }
@@ -162,10 +213,8 @@ fun LightEditScreen(
                         color = TdsTheme.colors.inkPrimary,
                     )
                     TdsStatusBadge(
-                        text = stringResource(
-                            if (light.isPinned) R.string.light_edit_pinned_badge else R.string.light_edit_unpinned_badge,
-                        ),
-                        tone = if (light.isPinned) TdsBadgeTone.Brand else TdsBadgeTone.Neutral,
+                        text = config.infoBadgeText,
+                        tone = config.infoBadgeTone,
                     )
                 }
 
@@ -184,7 +233,7 @@ fun LightEditScreen(
                             color = TdsTheme.colors.inkMuted,
                         )
                         Text(
-                            text = light.entityId,
+                            text = entity.entityId,
                             style = TdsTheme.typography.t7.copy(
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -195,46 +244,52 @@ fun LightEditScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                if (config.showServerResetAndPinActions && (onResetFromServer != null || onTogglePin != null)) {
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TdsButton(
-                        text = stringResource(
-                            if (isResetting) R.string.light_edit_resetting_server else R.string.light_edit_reset_server,
-                        ),
-                        onClick = {
-                            if (isResetting) return@TdsButton
-                            isResetting = true
-                            coroutineScope.launch {
-                                onResetFromServer().onSuccess { meta ->
-                                    nameInput = meta.name
-                                    areaInput = meta.area.orEmpty()
-                                }
-                                isResetting = false
-                            }
-                        },
-                        enabled = !isResetting,
-                        variant = TdsButtonVariant.Weak,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TdsButton(
-                        text = stringResource(
-                            if (light.isPinned) R.string.light_edit_unpin_cta else R.string.light_edit_pin_cta,
-                        ),
-                        onClick = { onTogglePin(!light.isPinned) },
-                        variant = TdsButtonVariant.Weak,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (onResetFromServer != null) {
+                            TdsButton(
+                                text = stringResource(
+                                    if (isResetting) R.string.light_edit_resetting_server else R.string.light_edit_reset_server,
+                                ),
+                                onClick = {
+                                    if (isResetting) return@TdsButton
+                                    isResetting = true
+                                    coroutineScope.launch {
+                                        onResetFromServer().onSuccess { meta ->
+                                            nameInput = meta.name
+                                            areaInput = meta.area.orEmpty()
+                                        }
+                                        isResetting = false
+                                    }
+                                },
+                                enabled = !isResetting,
+                                variant = TdsButtonVariant.Weak,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (onTogglePin != null) {
+                            TdsButton(
+                                text = stringResource(
+                                    if (entity.isPinned) R.string.light_edit_unpin_cta else R.string.light_edit_pin_cta,
+                                ),
+                                onClick = { onTogglePin(!entity.isPinned) },
+                                variant = TdsButtonVariant.Weak,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
             }
         }
 
         TdsButton(
-            text = stringResource(R.string.action_save),
-            onClick = { onSaveClick(nameInput, areaInput) },
+            text = config.saveButtonText,
+            onClick = { onSaveClick(nameInput.trim().ifEmpty { entity.name }, areaInput) },
             enabled = nameInput.isNotBlank(),
             modifier = Modifier
                 .fillMaxWidth()
@@ -246,10 +301,10 @@ fun LightEditScreen(
 
 @TossFrontScreenPreview
 @Composable
-private fun LightEditPinnedPreview() {
+private fun EntityEditLightPreview() {
     TdsTheme {
-        LightEditScreen(
-            light = WireframeSampleData.Entities.first(),
+        EntityEditScreen(
+            entity = WireframeSampleData.Entities[1],
             knownAreas = listOf("거실", "서재"),
             onBackClick = {},
             onSaveClick = { _, _ -> },
@@ -262,15 +317,13 @@ private fun LightEditPinnedPreview() {
 
 @TossFrontScreenPreview
 @Composable
-private fun LightEditUnpinnedPreview() {
+private fun EntityEditWeatherPreview() {
     TdsTheme {
-        LightEditScreen(
-            light = WireframeSampleData.Entities.last().copy(isPinned = false),
-            knownAreas = listOf("거실", "작업실", "베란다"),
+        EntityEditScreen(
+            entity = WireframeSampleData.Entities.first(),
+            knownAreas = emptyList(),
             onBackClick = {},
             onSaveClick = { _, _ -> },
-            onResetFromServer = { Result.success(EntityDisplayMetadata("식탁 펜던트", "주방")) },
-            onTogglePin = {},
             applySystemBarPadding = false,
         )
     }
