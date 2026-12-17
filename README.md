@@ -15,4 +15,4 @@ The launcher is organized around a 3-tab bottom navigation bar:
 - **TDS-Inspired UI**: Cool grey canvas (`#F2F4F6` light / `#101013` dark), borderless rounded cards, Toss Blue (`#3182F6`) accents, tabular numerals for countdowns, and large countertop-friendly touch targets locked to portrait orientation (`800×1280`).
 - **Tech Stack**: Kotlin, Jetpack Compose, and Material 3 (`minSdk = 33`, `targetSdk = 37`).
 
-For detailed architecture, design tokens, and implementation notes, see [AGENT.md](AGENT.md), [DESIGN.md](DESIGN.md), and [GLOSSARY.md](GLOSSARY.md).
+For detailed architecture, design tokens, and implementation notes, see [AGENTS.md](AGENTS.md), [DESIGN.md](DESIGN.md), and [GLOSSARY.md](GLOSSARY.md).

@@ -238,7 +238,7 @@ flowchart TD
 
 ### Additional Resources
 
-*   [AGENT.md](../../AGENT.md)
+*   [AGENTS.md](../../AGENTS.md)
 *   [DESIGN.md](../../DESIGN.md)
 *   [GLOSSARY.md](../../GLOSSARY.md)
 *   [0001-local-lan-only-and-same-origin-oauth.md](../../docs/adr/0001-local-lan-only-and-same-origin-oauth.md)
