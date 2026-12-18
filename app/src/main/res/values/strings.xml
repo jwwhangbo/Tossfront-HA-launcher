@@ -17,7 +17,6 @@
     <string name="top_bar_sample_temperature">22.4°C</string>
 
     <!-- Common Actions & States -->
-    <string name="action_back">뒤로 가기</string>
     <string name="action_close">닫기</string>
     <string name="action_edit">편집</string>
     <string name="action_save">저장하기</string>

@@ -1,4 +1,5 @@
 pluginManagement {
+    includeBuild("build-logic")
     repositories {
         google {
             content {
@@ -24,3 +25,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "tossfront_custom_launcher"
 include(":app")
+include(":core-tds")

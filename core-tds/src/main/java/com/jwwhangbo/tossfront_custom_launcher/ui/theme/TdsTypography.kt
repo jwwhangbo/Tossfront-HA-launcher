@@ -10,7 +10,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.jwwhangbo.tossfront_custom_launcher.R
+import com.jwwhangbo.tossfront_custom_launcher.core.tds.R
 
 @OptIn(ExperimentalTextApi::class)
 val PretendardFontFamily = FontFamily(

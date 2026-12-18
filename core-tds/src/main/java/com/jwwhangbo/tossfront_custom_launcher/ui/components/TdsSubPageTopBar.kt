@@ -17,7 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jwwhangbo.tossfront_custom_launcher.R
+import com.jwwhangbo.tossfront_custom_launcher.core.tds.R
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tabular
 

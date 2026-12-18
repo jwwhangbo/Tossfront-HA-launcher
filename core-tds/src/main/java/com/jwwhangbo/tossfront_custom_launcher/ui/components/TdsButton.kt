@@ -27,6 +27,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -173,6 +175,81 @@ fun TdsCircleIconButton(
     containerColor: Color = TdsTheme.colors.surface,
     contentColor: Color = TdsTheme.colors.inkPrimary,
 ) {
+    TdsCircleIconButtonContainer(
+        onClick = onClick,
+        modifier = modifier,
+        size = size,
+        containerColor = containerColor,
+    ) {
+        TdsIcon(
+            icon = icon,
+            contentDescription = contentDescription,
+            size = iconSize,
+            tint = contentColor,
+        )
+    }
+}
+
+@Composable
+fun TdsCircleIconButton(
+    painter: Painter,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    iconSize: Dp = 20.dp,
+    containerColor: Color = TdsTheme.colors.surface,
+    contentColor: Color = TdsTheme.colors.inkPrimary,
+) {
+    TdsCircleIconButtonContainer(
+        onClick = onClick,
+        modifier = modifier,
+        size = size,
+        containerColor = containerColor,
+    ) {
+        TdsIcon(
+            painter = painter,
+            contentDescription = contentDescription,
+            size = iconSize,
+            tint = contentColor,
+        )
+    }
+}
+
+@Composable
+fun TdsCircleIconButton(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    iconSize: Dp = 20.dp,
+    containerColor: Color = TdsTheme.colors.surface,
+    contentColor: Color = TdsTheme.colors.inkPrimary,
+) {
+    TdsCircleIconButtonContainer(
+        onClick = onClick,
+        modifier = modifier,
+        size = size,
+        containerColor = containerColor,
+    ) {
+        TdsIcon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            size = iconSize,
+            tint = contentColor,
+        )
+    }
+}
+
+@Composable
+private fun TdsCircleIconButtonContainer(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    size: Dp,
+    containerColor: Color,
+    iconContent: @Composable () -> Unit,
+) {
     Box(
         modifier = modifier
             .size(size)
@@ -181,12 +258,7 @@ fun TdsCircleIconButton(
             .background(containerColor),
         contentAlignment = Alignment.Center,
     ) {
-        TdsIcon(
-            icon = icon,
-            contentDescription = contentDescription,
-            size = iconSize,
-            tint = contentColor,
-        )
+        iconContent()
     }
 }
 

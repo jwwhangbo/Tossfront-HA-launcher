@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
@@ -43,7 +46,142 @@ fun TdsTextField(
     showBorder: Boolean = true,
     cornerRadius: Dp = 12.dp,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+) {
+    TdsTextFieldImpl(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        placeholder = placeholder,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        monospace = monospace,
+        leadingIconContent = leadingIcon?.let { asset ->
+            {
+                TdsIcon(
+                    icon = asset,
+                    contentDescription = null,
+                    size = 18.dp,
+                    tint = TdsTheme.colors.inkMuted,
+                )
+            }
+        },
+        containerColor = containerColor,
+        showBorder = showBorder,
+        cornerRadius = cornerRadius,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        visualTransformation = visualTransformation,
+    )
+}
+
+@Composable
+fun TdsTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    leadingIcon: Painter,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    monospace: Boolean = false,
+    containerColor: Color = TdsTheme.colors.surfaceSubtle,
+    showBorder: Boolean = true,
+    cornerRadius: Dp = 12.dp,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+) {
+    TdsTextFieldImpl(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        placeholder = placeholder,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        monospace = monospace,
+        leadingIconContent = {
+            TdsIcon(
+                painter = leadingIcon,
+                contentDescription = null,
+                size = 18.dp,
+                tint = TdsTheme.colors.inkMuted,
+            )
+        },
+        containerColor = containerColor,
+        showBorder = showBorder,
+        cornerRadius = cornerRadius,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        visualTransformation = visualTransformation,
+    )
+}
+
+@Composable
+fun TdsTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    leadingIcon: ImageVector,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    monospace: Boolean = false,
+    containerColor: Color = TdsTheme.colors.surfaceSubtle,
+    showBorder: Boolean = true,
+    cornerRadius: Dp = 12.dp,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+) {
+    TdsTextFieldImpl(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        placeholder = placeholder,
+        singleLine = singleLine,
+        minLines = minLines,
+        maxLines = maxLines,
+        monospace = monospace,
+        leadingIconContent = {
+            TdsIcon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                size = 18.dp,
+                tint = TdsTheme.colors.inkMuted,
+            )
+        },
+        containerColor = containerColor,
+        showBorder = showBorder,
+        cornerRadius = cornerRadius,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        visualTransformation = visualTransformation,
+    )
+}
+
+@Composable
+private fun TdsTextFieldImpl(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier,
+    placeholder: String,
+    singleLine: Boolean,
+    minLines: Int,
+    maxLines: Int,
+    monospace: Boolean,
+    leadingIconContent: (@Composable () -> Unit)?,
+    containerColor: Color,
+    showBorder: Boolean,
+    cornerRadius: Dp,
+    keyboardOptions: KeyboardOptions,
+    keyboardActions: KeyboardActions,
+    visualTransformation: VisualTransformation,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val baseStyle = if (monospace) {
@@ -71,6 +209,7 @@ fun TdsTextField(
         textStyle = baseStyle.copy(color = TdsTheme.colors.inkPrimary),
         cursorBrush = SolidColor(TdsTheme.colors.brand),
         keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,
         modifier = modifier
             .fillMaxWidth()
@@ -85,13 +224,8 @@ fun TdsTextField(
                 verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (leadingIcon != null) {
-                    TdsIcon(
-                        icon = leadingIcon,
-                        contentDescription = null,
-                        size = 18.dp,
-                        tint = TdsTheme.colors.inkMuted,
-                    )
+                if (leadingIconContent != null) {
+                    leadingIconContent()
                 }
                 Box(modifier = Modifier.weight(1f)) {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {

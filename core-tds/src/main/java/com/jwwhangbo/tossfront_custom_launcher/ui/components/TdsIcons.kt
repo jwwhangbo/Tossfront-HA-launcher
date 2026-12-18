@@ -14,10 +14,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.jwwhangbo.tossfront_custom_launcher.R
+import com.jwwhangbo.tossfront_custom_launcher.core.tds.R
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 
 /**
@@ -50,8 +52,41 @@ fun TdsIcon(
     size: Dp = 20.dp,
     tint: Color = TdsTheme.colors.inkPrimary,
 ) {
-    Icon(
+    TdsIcon(
         painter = painterResource(icon.drawableRes),
+        contentDescription = contentDescription,
+        modifier = modifier,
+        size = size,
+        tint = tint,
+    )
+}
+
+@Composable
+fun TdsIcon(
+    painter: Painter,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    tint: Color = TdsTheme.colors.inkPrimary,
+) {
+    Icon(
+        painter = painter,
+        contentDescription = contentDescription,
+        tint = tint,
+        modifier = modifier.size(size),
+    )
+}
+
+@Composable
+fun TdsIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    size: Dp = 20.dp,
+    tint: Color = TdsTheme.colors.inkPrimary,
+) {
+    Icon(
+        imageVector = imageVector,
         contentDescription = contentDescription,
         tint = tint,
         modifier = modifier.size(size),
