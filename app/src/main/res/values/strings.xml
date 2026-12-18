@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">토스 프론트 런처</string>
+    <string name="app_name">토스프론트 런처</string>
 
     <!-- Bottom Navigation Tabs -->
     <string name="tab_home">홈</string>
