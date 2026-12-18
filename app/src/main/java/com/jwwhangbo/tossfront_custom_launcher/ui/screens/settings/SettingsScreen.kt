@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.sp
 import com.jwwhangbo.tossfront_custom_launcher.R
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.ConnectionState
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.SavedServer
+import com.jwwhangbo.tossfront_custom_launcher.plugin.PluginRuntimeStatus
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginText
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.asString
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsBadgeTone
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButton
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButtonVariant
@@ -47,6 +50,15 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tabular
 
 @Immutable
+data class UiPluginSummary(
+    val id: String,
+    val displayName: PluginText,
+    val description: PluginText,
+    val iconEmoji: String,
+    val status: PluginRuntimeStatus,
+)
+
+@Immutable
 data class SettingsUiState(
     val server: UiServerSummary,
     val connectionState: ConnectionState,
@@ -56,10 +68,11 @@ data class SettingsUiState(
     val discoveredCount: Int,
     val discoveryRuleCount: Int,
     val themePreference: UiThemePreference,
+    val installedPlugins: List<UiPluginSummary> = emptyList(),
 )
 
 /**
- * Settings tab screen (Home Assistant connection & config, Transit config, Launcher & Display).
+ * Settings tab screen (Home Assistant connection & config, Plugins, Launcher & Display).
  */
 @Composable
 fun SettingsScreen(
@@ -74,6 +87,7 @@ fun SettingsScreen(
     onCycleTheme: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPluginSettings: (String) -> Unit = {},
 ) {
     // Entry guard: auto-start mDNS discovery on Settings entry only when no active server / disconnected.
     LaunchedEffect(state.activeServer, state.connectionState) {
@@ -109,7 +123,12 @@ fun SettingsScreen(
             onOpenDiscoverySettings = onOpenDiscoverySettings,
         )
 
-        TransitSettingsCard()
+        if (state.installedPlugins.isNotEmpty()) {
+            PluginsSettingsCard(
+                plugins = state.installedPlugins,
+                onOpenPluginSettings = onOpenPluginSettings,
+            )
+        }
 
         LauncherSystemSettingsCard(
             themePreference = state.themePreference,
@@ -337,40 +356,57 @@ private fun HomeAssistantSettingsCard(
 }
 
 @Composable
-private fun TransitSettingsCard() {
+private fun PluginsSettingsCard(
+    plugins: List<UiPluginSummary>,
+    onOpenPluginSettings: (String) -> Unit,
+) {
     TdsCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(20.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.settings_group_transit),
-                style = TdsTheme.typography.t7.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                color = TdsTheme.colors.inkMuted,
-            )
-            TdsStatusBadge(
-                text = stringResource(R.string.automation_roadmap_status_planned),
-                tone = TdsBadgeTone.Neutral,
+        Text(
+            text = stringResource(R.string.settings_group_plugins),
+            style = TdsTheme.typography.t7.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+            color = TdsTheme.colors.inkMuted,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+
+        plugins.forEachIndexed { index, plugin ->
+            val (badgeText, badgeTone) = when (plugin.status) {
+                PluginRuntimeStatus.Active -> stringResource(R.string.plugin_status_active) to TdsBadgeTone.Brand
+                PluginRuntimeStatus.Disabled -> stringResource(R.string.plugin_status_disabled) to TdsBadgeTone.Neutral
+                is PluginRuntimeStatus.Faulted -> stringResource(R.string.plugin_status_faulted) to TdsBadgeTone.Danger
+            }
+
+            TdsListRow(
+                title = plugin.displayName.asString(),
+                subtitle = plugin.description.asString(),
+                leading = {
+                    TdsIconContainer(
+                        size = 40.dp,
+                        cornerRadius = 12.dp,
+                        active = plugin.status is PluginRuntimeStatus.Active,
+                    ) {
+                        TdsEmoji(emoji = plugin.iconEmoji, size = 18.sp)
+                    }
+                },
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TdsStatusBadge(text = badgeText, tone = badgeTone)
+                        Text(
+                            text = "›",
+                            style = TdsTheme.typography.t5,
+                            color = TdsTheme.colors.inkMuted,
+                        )
+                    }
+                },
+                showTopDivider = index > 0,
+                onClick = { onOpenPluginSettings(plugin.id) },
             )
         }
-
-        Text(
-            text = stringResource(R.string.settings_transit_pending_title),
-            style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.Bold),
-            color = TdsTheme.colors.inkSecondary,
-        )
-        Text(
-            text = stringResource(R.string.settings_transit_pending_description),
-            style = TdsTheme.typography.t7,
-            color = TdsTheme.colors.inkMuted,
-            modifier = Modifier.padding(top = 4.dp),
-        )
     }
 }
 

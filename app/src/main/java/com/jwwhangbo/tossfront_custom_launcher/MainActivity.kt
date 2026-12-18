@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
             TdsTheme(darkTheme = darkTheme) {
                 LauncherApp(
                     stateHolder = stateHolder,
+                    pluginRuntimeManager = appContainer.pluginRuntimeManager,
                     onOpenSystemSettings = {
                         runCatching {
                             startActivity(Intent(Settings.ACTION_SETTINGS))

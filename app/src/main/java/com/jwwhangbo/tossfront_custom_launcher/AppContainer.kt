@@ -20,6 +20,8 @@ import com.jwwhangbo.tossfront_custom_launcher.ha.store.AndroidKeystoreTokenCiph
 import com.jwwhangbo.tossfront_custom_launcher.ha.store.HaLocalStore
 import com.jwwhangbo.tossfront_custom_launcher.ha.ws.AndroidWifiNetworkMonitor
 import com.jwwhangbo.tossfront_custom_launcher.ha.ws.HaWebSocketSession
+import com.jwwhangbo.tossfront_custom_launcher.plugin.GeneratedPluginRegistry
+import com.jwwhangbo.tossfront_custom_launcher.plugin.PluginRuntimeManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -95,4 +97,15 @@ class AppContainer(context: Context) {
         scope = appScope,
         logger = appLogger,
     )
+
+    val pluginRuntimeManager: PluginRuntimeManager = PluginRuntimeManager(
+        plugins = GeneratedPluginRegistry.createPlugins(),
+        pluginsRootDir = appContext.filesDir.resolve("datastore/plugins"),
+        appScope = appScope,
+        baseOkHttpClient = okHttpClient,
+        appLogger = appLogger,
+        stringResolver = { resId, args ->
+            if (args.isEmpty()) appContext.getString(resId) else appContext.getString(resId, *args)
+        },
+    ).also { it.start() }
 }

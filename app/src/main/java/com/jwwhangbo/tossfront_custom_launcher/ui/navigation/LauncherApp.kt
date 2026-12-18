@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.PowerManager
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -33,6 +34,9 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -44,6 +48,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.jwwhangbo.tossfront_custom_launcher.R
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.ConnectionState
+import com.jwwhangbo.tossfront_custom_launcher.plugin.PluginRuntimeManager
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginUiContext
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.FakeLauncherStateHolder
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.LauncherStateHolder
@@ -57,9 +63,11 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.screens.home.HomeUiState
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.light.LightDetailScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.pin.PinEntitiesScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.HaLoginBottomSheet
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.PluginSettingsScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.SavedServersScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.SettingsScreen
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.SettingsUiState
+import com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings.UiPluginSummary
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -79,6 +87,7 @@ private val TOP_BAR_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPatt
 fun LauncherApp(
     modifier: Modifier = Modifier,
     stateHolder: LauncherStateHolder = rememberFakeLauncherStateHolder(),
+    pluginRuntimeManager: PluginRuntimeManager? = null,
     navController: NavHostController = rememberNavController(),
     onOpenSystemSettings: () -> Unit = {},
     applySystemBarPadding: Boolean = true,
@@ -88,10 +97,28 @@ fun LauncherApp(
     var showHaLoginSheet by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val managedPlugins by remember(pluginRuntimeManager) {
+        pluginRuntimeManager?.managedPlugins
+    }?.collectAsState() ?: remember { mutableStateOf(emptyList()) }
+    val activePlugins by remember(pluginRuntimeManager) {
+        pluginRuntimeManager?.activePlugins
+    }?.collectAsState() ?: remember { mutableStateOf(emptyList()) }
+
     LaunchedEffect(stateHolder) {
         stateHolder.snackbarEvents.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
+    }
+
+    LaunchedEffect(pluginRuntimeManager) {
+        pluginRuntimeManager?.snackbarEvents?.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    val isAppInteractive = rememberIsAppInteractive()
+    LaunchedEffect(pluginRuntimeManager, isAppInteractive, currentTab) {
+        pluginRuntimeManager?.setHomeInteractive(isAppInteractive && currentTab == MainTab.Home)
     }
 
     val topBarHaStatus = when (stateHolder.connectionState) {
@@ -168,6 +195,14 @@ fun LauncherApp(
                                 navController.navigateToTab(MainTab.Settings)
                                 showHaLoginSheet = true
                             },
+                            activePlugins = activePlugins,
+                            onOpenPluginFullScreen = { pluginId, destination ->
+                                navController.navigate(AppRoute.PluginScreen(pluginId, destination))
+                            },
+                            onOpenPluginSettings = { pluginId ->
+                                navController.navigate(AppRoute.PluginSettings(pluginId))
+                            },
+                            applySystemBarPadding = applySystemBarPadding,
                         )
                     }
 
@@ -176,6 +211,17 @@ fun LauncherApp(
                     }
 
                     composable<AppRoute.Settings> {
+                        val pluginSummaries = remember(managedPlugins) {
+                            managedPlugins.map { managed ->
+                                UiPluginSummary(
+                                    id = managed.id,
+                                    displayName = managed.plugin.descriptor.displayName,
+                                    description = managed.plugin.descriptor.description,
+                                    iconEmoji = managed.plugin.descriptor.iconEmoji,
+                                    status = managed.status,
+                                )
+                            }
+                        }
                         SettingsScreen(
                             state = SettingsUiState(
                                 server = stateHolder.serverSummary,
@@ -186,6 +232,7 @@ fun LauncherApp(
                                 discoveredCount = stateHolder.discoveredEntities.size,
                                 discoveryRuleCount = stateHolder.discoveryRules.ruleCount,
                                 themePreference = stateHolder.themePreference,
+                                installedPlugins = pluginSummaries,
                             ),
                             onStartDiscovery = { stateHolder.startDiscovery() },
                             onStopDiscovery = { stateHolder.stopDiscovery() },
@@ -202,6 +249,9 @@ fun LauncherApp(
                             },
                             onCycleTheme = { stateHolder.cycleThemePreference() },
                             onOpenSystemSettings = onOpenSystemSettings,
+                            onOpenPluginSettings = { pluginId ->
+                                navController.navigate(AppRoute.PluginSettings(pluginId))
+                            },
                         )
                     }
 
@@ -385,6 +435,101 @@ fun LauncherApp(
                             applySystemBarPadding = applySystemBarPadding,
                         )
                     }
+
+                    composable<AppRoute.PluginSettings>(
+                        enterTransition = {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                animationSpec = tween(PAGE_SLIDE_MS),
+                            ) + fadeIn(animationSpec = tween(PAGE_SLIDE_MS))
+                        },
+                        popExitTransition = {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                animationSpec = tween(PAGE_SLIDE_MS),
+                            ) + fadeOut(animationSpec = tween(PAGE_SLIDE_MS))
+                        },
+                    ) { backStack ->
+                        val route = backStack.toRoute<AppRoute.PluginSettings>()
+                        val managed = managedPlugins.firstOrNull { it.id == route.pluginId }
+                        if (managed == null) {
+                            LaunchedEffect(route.pluginId) {
+                                navController.popBackStack()
+                            }
+                        } else {
+                            val schema = remember(managed.plugin) {
+                                runCatching { managed.plugin.settingsSchema() }.getOrDefault(emptyList())
+                            }
+                            PluginSettingsScreen(
+                                descriptor = managed.plugin.descriptor,
+                                enabled = managed.enabled,
+                                status = managed.status,
+                                schema = schema,
+                                settingValues = managed.settingValues,
+                                secretStore = pluginRuntimeManager?.getSecretStore(managed.id),
+                                diagnostics = managed.diagnostics,
+                                onBackClick = { navController.popBackStack() },
+                                onToggleEnabled = { isEnabled ->
+                                    pluginRuntimeManager?.setPluginEnabled(managed.id, isEnabled)
+                                },
+                                onUpdateSetting = { key, value ->
+                                    pluginRuntimeManager?.updateSettingValue(managed.id, key, value)
+                                },
+                                onUpdateSecret = { key, value ->
+                                    pluginRuntimeManager?.updateSecretValue(managed.id, key, value)
+                                },
+                                onNavigateDestination = { destination ->
+                                    navController.navigate(AppRoute.PluginScreen(managed.id, destination))
+                                },
+                                onResetPluginData = {
+                                    pluginRuntimeManager?.resetPluginData(managed.id)
+                                },
+                                onShowSnackbar = { message ->
+                                    pluginRuntimeManager?.emitSnackbar(message)
+                                },
+                                applySystemBarPadding = applySystemBarPadding,
+                            )
+                        }
+                    }
+
+                    composable<AppRoute.PluginScreen>(
+                        enterTransition = {
+                            slideIntoContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                                animationSpec = tween(PAGE_SLIDE_MS),
+                            ) + fadeIn(animationSpec = tween(PAGE_SLIDE_MS))
+                        },
+                        popExitTransition = {
+                            slideOutOfContainer(
+                                towards = AnimatedContentTransitionScope.SlideDirection.End,
+                                animationSpec = tween(PAGE_SLIDE_MS),
+                            ) + fadeOut(animationSpec = tween(PAGE_SLIDE_MS))
+                        },
+                    ) { backStack ->
+                        val route = backStack.toRoute<AppRoute.PluginScreen>()
+                        val plugin = remember(pluginRuntimeManager, route.pluginId) {
+                            pluginRuntimeManager?.getPlugin(route.pluginId)
+                        }
+                        if (plugin == null) {
+                            LaunchedEffect(route.pluginId) {
+                                navController.popBackStack()
+                            }
+                        } else {
+                            plugin.FullScreenContent(
+                                initialDestination = route.destination,
+                                uiContext = PluginUiContext(
+                                    applySystemBarPadding = applySystemBarPadding,
+                                    openFullScreen = { nextDestination ->
+                                        navController.navigate(AppRoute.PluginScreen(route.pluginId, nextDestination))
+                                    },
+                                    openPluginSettings = {
+                                        navController.navigate(AppRoute.PluginSettings(route.pluginId))
+                                    },
+                                ),
+                                onExit = { navController.popBackStack() },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -427,6 +572,58 @@ fun LauncherApp(
             },
         )
     }
+}
+
+@Composable
+private fun rememberIsAppInteractive(): Boolean {
+    if (LocalInspectionMode.current) return true
+
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isStarted by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    var isScreenInteractive by remember {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        mutableStateOf(powerManager?.isInteractive ?: true)
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isStarted = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    DisposableEffect(context) {
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_ON -> isScreenInteractive = true
+                    Intent.ACTION_SCREEN_OFF -> isScreenInteractive = false
+                    else -> isScreenInteractive = powerManager?.isInteractive ?: true
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        isScreenInteractive = powerManager?.isInteractive ?: true
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    return isStarted && isScreenInteractive
 }
 
 @Composable

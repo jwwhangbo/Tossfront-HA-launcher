@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -34,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import com.jwwhangbo.tossfront_custom_launcher.R
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.ConnectionState
 import com.jwwhangbo.tossfront_custom_launcher.ha.model.SavedServer
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.LauncherPlugin
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginUiContext
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsBadgeTone
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButton
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsCard
@@ -62,7 +65,7 @@ data class HomeUiState(
 }
 
 /**
- * Home tab screen (Home Assistant Bento controls; public transit section deferred).
+ * Home tab screen (Home Assistant Bento controls + enabled compile-time plugins).
  */
 @Composable
 fun HomeScreen(
@@ -73,6 +76,10 @@ fun HomeScreen(
     onConnectFromSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onWeatherEditClick: (String) -> Unit = {},
+    activePlugins: List<LauncherPlugin> = emptyList(),
+    onOpenPluginFullScreen: (pluginId: String, destination: String) -> Unit = { _, _ -> },
+    onOpenPluginSettings: (pluginId: String) -> Unit = {},
+    applySystemBarPadding: Boolean = true,
 ) {
     Column(
         modifier = modifier
@@ -113,6 +120,23 @@ fun HomeScreen(
                     onEntityClick = onEntityClick,
                     onTogglePower = onToggleEntityPower,
                     onWeatherEditClick = onWeatherEditClick,
+                )
+            }
+        }
+
+        activePlugins.forEach { plugin ->
+            key(plugin.descriptor.id) {
+                Spacer(modifier = Modifier.height(TdsTheme.spacing.s2))
+                plugin.HomeSection(
+                    uiContext = PluginUiContext(
+                        applySystemBarPadding = applySystemBarPadding,
+                        openFullScreen = { destination ->
+                            onOpenPluginFullScreen(plugin.descriptor.id, destination)
+                        },
+                        openPluginSettings = {
+                            onOpenPluginSettings(plugin.descriptor.id)
+                        },
+                    ),
                 )
             }
         }

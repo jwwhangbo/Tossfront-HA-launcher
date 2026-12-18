@@ -6,8 +6,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="datastore/ha_system_store.json" />
+        <exclude domain="file" path="datastore/plugins" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="datastore/ha_system_store.json" />
+        <exclude domain="file" path="datastore/plugins" />
     </device-transfer>
 </data-extraction-rules>

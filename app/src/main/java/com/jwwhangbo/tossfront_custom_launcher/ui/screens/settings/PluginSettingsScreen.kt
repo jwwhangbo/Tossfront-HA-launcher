@@ -1,0 +1,845 @@
+package com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jwwhangbo.tossfront_custom_launcher.R
+import com.jwwhangbo.tossfront_custom_launcher.core.log.LogLevel
+import com.jwwhangbo.tossfront_custom_launcher.plugin.PluginDiagnosticEntry
+import com.jwwhangbo.tossfront_custom_launcher.plugin.PluginRuntimeStatus
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.InMemoryPluginSecretStore
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginDescriptor
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginSecretStore
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginSettingItem
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.SelectOption
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.asString
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsBadgeTone
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButton
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButtonVariant
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsCard
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsFilterChip
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsListRow
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsStatusBadge
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsSubPageTopBar
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsSwitch
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsTextField
+import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
+import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
+import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tabular
+import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tdsPressable
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private val DIAGNOSTIC_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
+
+/**
+ * Host-owned Settings subpage for an individual plugin:
+ * master Enable/Disable toggle, fault/diagnostic banner, declarative settings fields,
+ * and "Reset Plugin Data" action.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PluginSettingsScreen(
+    descriptor: PluginDescriptor,
+    enabled: Boolean,
+    status: PluginRuntimeStatus,
+    schema: List<PluginSettingItem>,
+    settingValues: Map<String, String>,
+    secretStore: PluginSecretStore?,
+    diagnostics: List<PluginDiagnosticEntry>,
+    onBackClick: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+    onUpdateSetting: (key: String, value: String) -> Unit,
+    onUpdateSecret: (key: String, value: String?) -> Unit,
+    onNavigateDestination: (destination: String) -> Unit,
+    onResetPluginData: () -> Unit,
+    onShowSnackbar: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    applySystemBarPadding: Boolean = true,
+) {
+    val displayName = descriptor.displayName.asString()
+    val savedSnackbarText = stringResource(R.string.plugin_settings_saved_snackbar)
+    val resetDoneText = stringResource(R.string.plugin_settings_reset_done)
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(TdsTheme.colors.canvas)
+            .then(
+                if (applySystemBarPadding) {
+                    Modifier
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        TdsSubPageTopBar(
+            title = displayName,
+            subtitle = stringResource(R.string.plugin_settings_version_format, descriptor.version),
+            tabularSubtitle = true,
+            onBackClick = onBackClick,
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = TdsTheme.spacing.screenHorizontal)
+                .padding(bottom = TdsTheme.spacing.s5),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Master enable/disable card
+            TdsCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(20.dp),
+            ) {
+                TdsListRow(
+                    title = stringResource(R.string.plugin_settings_enable_title),
+                    subtitle = stringResource(R.string.plugin_settings_enable_subtitle),
+                    trailing = {
+                        TdsSwitch(
+                            checked = enabled && status !is PluginRuntimeStatus.Faulted,
+                            onCheckedChange = onToggleEnabled,
+                        )
+                    },
+                )
+            }
+
+            // Fault banner when tripped by circuit breaker
+            if (status is PluginRuntimeStatus.Faulted) {
+                PluginFaultCard(
+                    fault = status,
+                    onRetryClick = { onToggleEnabled(true) },
+                )
+            }
+
+            // Collapsible recent diagnostics card (debug + release)
+            if (diagnostics.isNotEmpty()) {
+                PluginDiagnosticsCard(diagnostics = diagnostics)
+            }
+
+            // Declarative settings items
+            if (schema.isNotEmpty()) {
+                TdsCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(20.dp),
+                ) {
+                    schema.forEachIndexed { index, item ->
+                        val previousIsHeader = index > 0 && schema[index - 1] is PluginSettingItem.SectionHeader
+                        val showDivider = index > 0 && item !is PluginSettingItem.SectionHeader && !previousIsHeader
+
+                        key(item.itemKey) {
+                            when (item) {
+                                is PluginSettingItem.SectionHeader -> {
+                                    if (index > 0) {
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                    }
+                                    Text(
+                                        text = item.title.asString(),
+                                        style = TdsTheme.typography.t7.copy(
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = TdsTheme.colors.inkMuted,
+                                        modifier = Modifier.padding(bottom = 6.dp),
+                                    )
+                                }
+
+                                is PluginSettingItem.Toggle -> {
+                                    val checked = settingValues[item.key]?.toBooleanStrictOrNull() ?: item.defaultValue
+                                    TdsListRow(
+                                        title = item.title.asString(),
+                                        subtitle = item.subtitle?.asString(),
+                                        trailing = {
+                                            TdsSwitch(
+                                                checked = checked,
+                                                onCheckedChange = { newVal ->
+                                                    onUpdateSetting(item.key, newVal.toString())
+                                                },
+                                            )
+                                        },
+                                        showTopDivider = showDivider,
+                                    )
+                                }
+
+                                is PluginSettingItem.TextInput -> {
+                                    val persistedValue = settingValues[item.key] ?: item.defaultValue
+                                    PluginTextInputRow(
+                                        item = item,
+                                        persistedValue = persistedValue,
+                                        showTopDivider = showDivider,
+                                        onCommit = { committed ->
+                                            onUpdateSetting(item.key, committed)
+                                            onShowSnackbar(savedSnackbarText)
+                                        },
+                                    )
+                                }
+
+                                is PluginSettingItem.SecretText -> {
+                                    PluginSecretTextRow(
+                                        item = item,
+                                        secretStore = secretStore,
+                                        showTopDivider = showDivider,
+                                        onCommit = { newSecret ->
+                                            onUpdateSecret(item.key, newSecret)
+                                            onShowSnackbar(savedSnackbarText)
+                                        },
+                                    )
+                                }
+
+                                is PluginSettingItem.SingleSelect -> {
+                                    val selectedValue = settingValues[item.key] ?: item.defaultValue
+                                    PluginSingleSelectRow(
+                                        item = item,
+                                        selectedValue = selectedValue,
+                                        showTopDivider = showDivider,
+                                        onSelect = { value -> onUpdateSetting(item.key, value) },
+                                    )
+                                }
+
+                                is PluginSettingItem.NavigationRow -> {
+                                    TdsListRow(
+                                        title = item.title.asString(),
+                                        subtitle = item.subtitle?.asString(),
+                                        trailing = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                val badge = item.badgeText?.asString()
+                                                if (!badge.isNullOrBlank()) {
+                                                    TdsStatusBadge(text = badge, tone = TdsBadgeTone.Brand)
+                                                }
+                                                Text(
+                                                    text = "›",
+                                                    style = TdsTheme.typography.t5,
+                                                    color = TdsTheme.colors.inkMuted,
+                                                )
+                                            }
+                                        },
+                                        showTopDivider = showDivider,
+                                        onClick = { onNavigateDestination(item.destination) },
+                                    )
+                                }
+
+                                is PluginSettingItem.ActionRow -> {
+                                    PluginActionRow(
+                                        item = item,
+                                        showTopDivider = showDivider,
+                                        onShowSnackbar = onShowSnackbar,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Reset plugin data card
+            TdsCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(20.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.plugin_settings_reset_group),
+                    style = TdsTheme.typography.t7.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                    color = TdsTheme.colors.inkMuted,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+                TdsListRow(
+                    title = stringResource(R.string.plugin_settings_reset_title),
+                    subtitle = stringResource(R.string.plugin_settings_reset_subtitle),
+                    trailing = {
+                        Text(
+                            text = stringResource(R.string.plugin_settings_reset_action),
+                            style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.Bold),
+                            color = TdsTheme.colors.red,
+                        )
+                    },
+                    onClick = { showResetDialog = true },
+                )
+            }
+        }
+    }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = {
+                Text(
+                    text = stringResource(R.string.plugin_settings_reset_dialog_title),
+                    style = TdsTheme.typography.t5,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.plugin_settings_reset_dialog_message, displayName),
+                    style = TdsTheme.typography.t6,
+                    color = TdsTheme.colors.inkSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetDialog = false
+                        onResetPluginData()
+                        onShowSnackbar(resetDoneText)
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.plugin_settings_reset_confirm),
+                        style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.Bold),
+                        color = TdsTheme.colors.red,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        style = TdsTheme.typography.t6,
+                        color = TdsTheme.colors.inkSecondary,
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PluginFaultCard(
+    fault: PluginRuntimeStatus.Faulted,
+    onRetryClick: () -> Unit,
+) {
+    TdsCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(TdsTheme.colors.redSoft)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.plugin_settings_fault_title),
+                        style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.Bold),
+                        color = TdsTheme.colors.red,
+                    )
+                    Text(
+                        text = fault.lastError,
+                        style = TdsTheme.typography.t7.copy(
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                        ),
+                        color = TdsTheme.colors.red,
+                    )
+                }
+            }
+            TdsButton(
+                text = stringResource(R.string.plugin_settings_fault_retry),
+                onClick = onRetryClick,
+                variant = TdsButtonVariant.BrandSoft,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PluginDiagnosticsCard(
+    diagnostics: List<PluginDiagnosticEntry>,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+
+    TdsCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(20.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(TdsTheme.shapes.sm)
+                .tdsPressable(role = Role.Button, onClick = { expanded = !expanded }),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.plugin_settings_diagnostics_title_format, diagnostics.size),
+                style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.Bold).tabular(),
+                color = TdsTheme.colors.inkSecondary,
+            )
+            Text(
+                text = stringResource(
+                    if (expanded) R.string.plugin_settings_diagnostics_collapse else R.string.plugin_settings_diagnostics_expand,
+                ),
+                style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.SemiBold),
+                color = TdsTheme.colors.brand,
+            )
+        }
+
+        if (expanded) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(TdsTheme.colors.surfaceSubtle)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                diagnostics.asReversed().forEach { entry ->
+                    val time = remember(entry.timestampEpochMs) {
+                        Instant.ofEpochMilli(entry.timestampEpochMs)
+                            .atZone(ZoneId.systemDefault())
+                            .format(DIAGNOSTIC_TIME_FORMATTER)
+                    }
+                    val color = if (entry.level == LogLevel.ERROR) TdsTheme.colors.red else TdsTheme.colors.orange
+                    Text(
+                        text = "[$time ${entry.level.name}] ${entry.tag}: ${entry.message}",
+                        style = TdsTheme.typography.t7.copy(
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            fontFamily = FontFamily.Monospace,
+                        ).tabular(),
+                        color = color,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginTextInputRow(
+    item: PluginSettingItem.TextInput,
+    persistedValue: String,
+    showTopDivider: Boolean,
+    onCommit: (String) -> Unit,
+) {
+    var draft by remember(item.key, persistedValue) { mutableStateOf(persistedValue) }
+    var errorMessage by remember(item.key) { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        val validationError = item.validate(draft)
+        errorMessage = validationError
+        if (validationError == null) {
+            onCommit(draft)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = if (showTopDivider) 14.dp else 6.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (showTopDivider) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(TdsTheme.colors.divider),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+        Text(
+            text = item.title.asString(),
+            style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.SemiBold),
+            color = TdsTheme.colors.inkPrimary,
+        )
+        val subtitle = item.subtitle?.asString()
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = TdsTheme.typography.t7,
+                color = TdsTheme.colors.inkMuted,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TdsTextField(
+                value = draft,
+                onValueChange = {
+                    draft = it
+                    if (errorMessage != null) errorMessage = null
+                },
+                placeholder = item.placeholder.asString(),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.weight(1f),
+            )
+            TdsButton(
+                text = stringResource(R.string.plugin_settings_save),
+                onClick = { submit() },
+                variant = TdsButtonVariant.BrandSoft,
+                enabled = draft != persistedValue,
+            )
+        }
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage.orEmpty(),
+                style = TdsTheme.typography.t7.copy(fontSize = 12.sp),
+                color = TdsTheme.colors.red,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PluginSecretTextRow(
+    item: PluginSettingItem.SecretText,
+    secretStore: PluginSecretStore?,
+    showTopDivider: Boolean,
+    onCommit: (String?) -> Unit,
+) {
+    val hasSecret by remember(secretStore, item.key) {
+        secretStore?.hasSecretFlow(item.key)
+    }?.collectAsState(initial = false) ?: remember { mutableStateOf(false) }
+
+    var draft by remember(item.key) { mutableStateOf("") }
+    var revealed by remember(item.key) { mutableStateOf(false) }
+    var errorMessage by remember(item.key) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(secretStore, item.key, hasSecret) {
+        if (secretStore != null && hasSecret && draft.isEmpty()) {
+            draft = secretStore.getSecret(item.key).orEmpty()
+        } else if (!hasSecret) {
+            draft = ""
+        }
+    }
+
+    fun submit() {
+        val validationError = item.validate(draft)
+        errorMessage = validationError
+        if (validationError == null) {
+            onCommit(draft.takeIf { it.isNotBlank() })
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = if (showTopDivider) 14.dp else 6.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (showTopDivider) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(TdsTheme.colors.divider),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = item.title.asString(),
+                style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.SemiBold),
+                color = TdsTheme.colors.inkPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            TdsStatusBadge(
+                text = stringResource(
+                    if (hasSecret) R.string.plugin_settings_secret_saved else R.string.plugin_settings_secret_unset,
+                ),
+                tone = if (hasSecret) TdsBadgeTone.Good else TdsBadgeTone.Neutral,
+            )
+        }
+        val subtitle = item.subtitle?.asString()
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = TdsTheme.typography.t7,
+                color = TdsTheme.colors.inkMuted,
+            )
+        }
+        TdsTextField(
+            value = draft,
+            onValueChange = {
+                draft = it
+                if (errorMessage != null) errorMessage = null
+            },
+            placeholder = item.placeholder.asString(),
+            monospace = true,
+            visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TdsButton(
+                text = stringResource(
+                    if (revealed) R.string.plugin_settings_secret_hide else R.string.plugin_settings_secret_show,
+                ),
+                onClick = { revealed = !revealed },
+                variant = TdsButtonVariant.Weak,
+                modifier = Modifier.weight(1f),
+            )
+            if (hasSecret || draft.isNotEmpty()) {
+                TdsButton(
+                    text = stringResource(R.string.plugin_settings_secret_clear),
+                    onClick = {
+                        draft = ""
+                        errorMessage = null
+                        onCommit(null)
+                    },
+                    variant = TdsButtonVariant.Weak,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            TdsButton(
+                text = stringResource(R.string.plugin_settings_save),
+                onClick = { submit() },
+                variant = TdsButtonVariant.BrandSoft,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (errorMessage != null) {
+            Text(
+                text = errorMessage.orEmpty(),
+                style = TdsTheme.typography.t7.copy(fontSize = 12.sp),
+                color = TdsTheme.colors.red,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PluginSingleSelectRow(
+    item: PluginSettingItem.SingleSelect,
+    selectedValue: String,
+    showTopDivider: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = if (showTopDivider) 14.dp else 6.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (showTopDivider) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(TdsTheme.colors.divider),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+        Text(
+            text = item.title.asString(),
+            style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.SemiBold),
+            color = TdsTheme.colors.inkPrimary,
+        )
+        val subtitle = item.subtitle?.asString()
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = TdsTheme.typography.t7,
+                color = TdsTheme.colors.inkMuted,
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item.options.forEach { option ->
+                TdsFilterChip(
+                    text = option.label.asString(),
+                    selected = option.value == selectedValue,
+                    useSoftSelection = true,
+                    onClick = { onSelect(option.value) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginActionRow(
+    item: PluginSettingItem.ActionRow,
+    showTopDivider: Boolean,
+    onShowSnackbar: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var running by remember(item.id) { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = if (showTopDivider) 14.dp else 6.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (showTopDivider) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(TdsTheme.colors.divider),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+        Text(
+            text = item.title.asString(),
+            style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.SemiBold),
+            color = TdsTheme.colors.inkPrimary,
+        )
+        val subtitle = item.subtitle?.asString()
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = TdsTheme.typography.t7,
+                color = TdsTheme.colors.inkMuted,
+            )
+        }
+        TdsButton(
+            text = if (running) {
+                stringResource(R.string.plugin_settings_action_running)
+            } else {
+                item.actionLabel.asString()
+            },
+            onClick = {
+                if (running) return@TdsButton
+                running = true
+                scope.launch {
+                    val result = runCatching { item.onTrigger() }.getOrElse { Result.failure(it) }
+                    running = false
+                    val message = result.fold(
+                        onSuccess = { it },
+                        onFailure = { it.message ?: it::class.java.simpleName },
+                    )
+                    if (message.isNotBlank()) {
+                        onShowSnackbar(message)
+                    }
+                }
+            },
+            variant = TdsButtonVariant.BrandSoft,
+            enabled = !running,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@TossFrontScreenPreview
+@Composable
+private fun PluginSettingsScreenPreview() {
+    TdsTheme {
+        PluginSettingsScreen(
+            descriptor = PluginDescriptor(
+                id = "public_transit_times",
+                displayName = "대중교통 도착 정보",
+                description = "즐겨찾는 지하철역 · 버스 정류장의 실시간 도착 정보를 표시해요",
+                version = "0.1.0",
+                iconEmoji = "🚌",
+            ),
+            enabled = true,
+            status = PluginRuntimeStatus.Active,
+            schema = listOf(
+                PluginSettingItem.SectionHeader(id = "api", title = "API 및 갱신"),
+                PluginSettingItem.SecretText(
+                    key = "transit_api_key",
+                    title = "공공데이터 API 키",
+                    subtitle = "암호화되어 기기에만 저장돼요",
+                    placeholder = "API 키를 입력해 주세요",
+                ),
+                PluginSettingItem.SingleSelect(
+                    key = "refresh_interval_sec",
+                    title = "새로고침 주기",
+                    options = listOf(
+                        SelectOption("30", "30초마다"),
+                        SelectOption("60", "60초마다"),
+                    ),
+                    defaultValue = "30",
+                ),
+                PluginSettingItem.Toggle(
+                    key = "show_subway",
+                    title = "지하철 표시",
+                    defaultValue = true,
+                ),
+                PluginSettingItem.NavigationRow(
+                    id = "manage_stops",
+                    title = "즐겨찾는 역 · 정류장 관리",
+                    subtitle = "2개 등록됨",
+                    destination = "stops",
+                ),
+            ),
+            settingValues = mapOf(
+                "refresh_interval_sec" to "30",
+                "show_subway" to "true",
+            ),
+            secretStore = remember { InMemoryPluginSecretStore(mapOf("transit_api_key" to "sample-key")) },
+            diagnostics = emptyList(),
+            onBackClick = {},
+            onToggleEnabled = {},
+            onUpdateSetting = { _, _ -> },
+            onUpdateSecret = { _, _ -> },
+            onNavigateDestination = {},
+            onResetPluginData = {},
+            onShowSnackbar = {},
+            applySystemBarPadding = false,
+        )
+    }
+}

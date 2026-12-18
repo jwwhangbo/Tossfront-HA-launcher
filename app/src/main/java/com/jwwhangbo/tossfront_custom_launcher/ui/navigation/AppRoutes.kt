@@ -32,6 +32,12 @@ sealed interface AppRoute {
 
     @Serializable
     data object SavedServers : AppRoute
+
+    @Serializable
+    data class PluginSettings(val pluginId: String) : AppRoute
+
+    @Serializable
+    data class PluginScreen(val pluginId: String, val destination: String = "") : AppRoute
 }
 
 /**

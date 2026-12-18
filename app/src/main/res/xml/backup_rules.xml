@@ -7,4 +7,5 @@
 -->
 <full-backup-content>
     <exclude domain="file" path="datastore/ha_system_store.json" />
+    <exclude domain="file" path="datastore/plugins" />
 </full-backup-content>
