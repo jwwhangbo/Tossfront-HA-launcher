@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 rootProject.name = "tossfront_custom_launcher"
 include(":app")
 include(":core-tds")
+include(":plugin-api")

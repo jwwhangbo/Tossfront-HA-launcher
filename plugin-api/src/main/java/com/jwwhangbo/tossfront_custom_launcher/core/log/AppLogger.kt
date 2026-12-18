@@ -1,6 +1,7 @@
 package com.jwwhangbo.tossfront_custom_launcher.core.log
 
 import android.util.Log
+import java.util.concurrent.ConcurrentHashMap
 
 enum class LogLevel {
     DEBUG,
@@ -27,13 +28,16 @@ fun AppLogger.e(tag: String, message: String, throwable: Throwable? = null) =
 
 object LogRedactor {
     private const val REDACTED = "[REDACTED]"
+    private const val MIN_DYNAMIC_SECRET_LENGTH = 4
+
+    private val dynamicSecrets = ConcurrentHashMap.newKeySet<String>()
 
     private val jsonSecretRegex = Regex(
-        pattern = """("(?:access_token|refresh_token|code|token)"\s*:\s*")([^"]*)(")""",
+        pattern = """("(?:access_token|refresh_token|code|token|api_key|apikey|service_key|servicekey|client_secret|secret|password)"\s*:\s*")([^"]*)(")""",
         option = RegexOption.IGNORE_CASE,
     )
     private val queryOrFormSecretRegex = Regex(
-        pattern = """(\b(?:access_token|refresh_token|code|token)=)([^&\s,;]+)""",
+        pattern = """(\b(?:access_token|refresh_token|code|token|api_key|apikey|service_key|servicekey|client_secret|secret|password)=)([^&\s,;"]+)""",
         option = RegexOption.IGNORE_CASE,
     )
     private val bearerRegex = Regex(
@@ -41,11 +45,43 @@ object LogRedactor {
         option = RegexOption.IGNORE_CASE,
     )
 
+    /**
+     * Registers a runtime secret value (such as a plugin SecretText credential) so any literal
+     * occurrence is scrubbed from log output even if not paired with a known key name.
+     */
+    fun registerSecret(secret: String) {
+        val trimmed = secret.trim()
+        if (trimmed.length >= MIN_DYNAMIC_SECRET_LENGTH) {
+            dynamicSecrets.add(trimmed)
+        }
+    }
+
+    fun unregisterSecret(secret: String) {
+        val trimmed = secret.trim()
+        if (trimmed.isNotEmpty()) {
+            dynamicSecrets.remove(trimmed)
+        }
+    }
+
+    fun clearDynamicSecrets() {
+        dynamicSecrets.clear()
+    }
+
     fun redact(message: String): String {
-        return message
+        var result = message
             .let { jsonSecretRegex.replace(it, "$1$REDACTED$3") }
             .let { queryOrFormSecretRegex.replace(it, "$1$REDACTED") }
             .let { bearerRegex.replace(it, "$1$REDACTED") }
+
+        if (dynamicSecrets.isNotEmpty()) {
+            val sorted = dynamicSecrets.sortedByDescending { it.length }
+            for (secret in sorted) {
+                if (result.contains(secret)) {
+                    result = result.replace(secret, REDACTED)
+                }
+            }
+        }
+        return result
     }
 }
 
