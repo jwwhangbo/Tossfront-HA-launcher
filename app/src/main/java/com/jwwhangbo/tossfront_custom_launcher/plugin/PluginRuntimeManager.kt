@@ -686,6 +686,9 @@ class PluginRuntimeManager(
                 is PluginSettingItem.Toggle -> defaults[item.key] = item.defaultValue.toString()
                 is PluginSettingItem.TextInput -> defaults[item.key] = item.defaultValue
                 is PluginSettingItem.SingleSelect -> defaults[item.key] = item.defaultValue
+                is PluginSettingItem.Date -> defaults[item.key] = item.defaultValue
+                is PluginSettingItem.Time -> defaults[item.key] = item.defaultValue
+                is PluginSettingItem.DateTime -> defaults[item.key] = item.defaultValue
                 is PluginSettingItem.SectionHeader,
                 is PluginSettingItem.SecretText,
                 is PluginSettingItem.NavigationRow,

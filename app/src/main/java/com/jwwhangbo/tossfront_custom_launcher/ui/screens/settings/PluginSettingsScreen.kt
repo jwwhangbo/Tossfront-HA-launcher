@@ -21,8 +21,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -71,10 +77,20 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tabular
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.tdsPressable
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val DIAGNOSTIC_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
+private val DISPLAY_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy.MM.dd", Locale.KOREAN)
+private val DISPLAY_TIME_24_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREAN)
+private val DISPLAY_TIME_12_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN)
+private val ISO_TIME_MINUTE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+private val ISO_DATETIME_MINUTE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm", Locale.US)
 
 /**
  * Host-owned Settings subpage for an individual plugin:
@@ -274,6 +290,36 @@ fun PluginSettingsScreen(
                                         item = item,
                                         showTopDivider = showDivider,
                                         onShowSnackbar = onShowSnackbar,
+                                    )
+                                }
+
+                                is PluginSettingItem.Date -> {
+                                    val persistedValue = settingValues[item.key] ?: item.defaultValue
+                                    PluginDateRow(
+                                        item = item,
+                                        persistedValue = persistedValue,
+                                        showTopDivider = showDivider,
+                                        onSelect = { isoDate -> onUpdateSetting(item.key, isoDate) },
+                                    )
+                                }
+
+                                is PluginSettingItem.Time -> {
+                                    val persistedValue = settingValues[item.key] ?: item.defaultValue
+                                    PluginTimeRow(
+                                        item = item,
+                                        persistedValue = persistedValue,
+                                        showTopDivider = showDivider,
+                                        onSelect = { isoTime -> onUpdateSetting(item.key, isoTime) },
+                                    )
+                                }
+
+                                is PluginSettingItem.DateTime -> {
+                                    val persistedValue = settingValues[item.key] ?: item.defaultValue
+                                    PluginDateTimeRow(
+                                        item = item,
+                                        persistedValue = persistedValue,
+                                        showTopDivider = showDivider,
+                                        onSelect = { isoDateTime -> onUpdateSetting(item.key, isoDateTime) },
                                     )
                                 }
                             }
@@ -783,6 +829,399 @@ private fun PluginActionRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PluginDateRow(
+    item: PluginSettingItem.Date,
+    persistedValue: String,
+    showTopDivider: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val parsedDate = remember(persistedValue) {
+        persistedValue.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    }
+    var showPicker by rememberSaveable(item.key) { mutableStateOf(false) }
+
+    val fallbackLabel = item.placeholder.asString().ifBlank { stringResource(R.string.plugin_settings_picker_unset) }
+    val displayValue = parsedDate?.format(DISPLAY_DATE_FORMATTER) ?: fallbackLabel
+
+    TdsListRow(
+        title = item.title.asString(),
+        subtitle = item.subtitle?.asString(),
+        trailing = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = displayValue,
+                    style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.SemiBold).tabular(),
+                    color = if (parsedDate != null) TdsTheme.colors.brand else TdsTheme.colors.inkMuted,
+                )
+                Text(
+                    text = "›",
+                    style = TdsTheme.typography.t5,
+                    color = TdsTheme.colors.inkMuted,
+                )
+            }
+        },
+        showTopDivider = showTopDivider,
+        onClick = { showPicker = true },
+    )
+
+    if (showPicker) {
+        val initialMillis = remember(parsedDate) {
+            (parsedDate ?: LocalDate.now())
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli()
+        }
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val selectedMillis = datePickerState.selectedDateMillis
+                        if (selectedMillis != null) {
+                            val selectedDate = Instant.ofEpochMilli(selectedMillis)
+                                .atZone(ZoneOffset.UTC)
+                                .toLocalDate()
+                            onSelect(selectedDate.toString())
+                        }
+                        showPicker = false
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.plugin_settings_picker_confirm),
+                        style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.Bold),
+                        color = TdsTheme.colors.brand,
+                    )
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (parsedDate != null) {
+                        TextButton(
+                            onClick = {
+                                onSelect("")
+                                showPicker = false
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.plugin_settings_secret_clear),
+                                style = TdsTheme.typography.t6,
+                                color = TdsTheme.colors.red,
+                            )
+                        }
+                    }
+                    TextButton(onClick = { showPicker = false }) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            style = TdsTheme.typography.t6,
+                            color = TdsTheme.colors.inkSecondary,
+                        )
+                    }
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PluginTimeRow(
+    item: PluginSettingItem.Time,
+    persistedValue: String,
+    showTopDivider: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val parsedTime = remember(persistedValue) {
+        persistedValue.takeIf { it.isNotBlank() }?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+    }
+    var showPicker by rememberSaveable(item.key) { mutableStateOf(false) }
+
+    val fallbackLabel = item.placeholder.asString().ifBlank { stringResource(R.string.plugin_settings_picker_unset) }
+    val displayValue = parsedTime?.format(
+        if (item.is24Hour) DISPLAY_TIME_24_FORMATTER else DISPLAY_TIME_12_FORMATTER,
+    ) ?: fallbackLabel
+
+    TdsListRow(
+        title = item.title.asString(),
+        subtitle = item.subtitle?.asString(),
+        trailing = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = displayValue,
+                    style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.SemiBold).tabular(),
+                    color = if (parsedTime != null) TdsTheme.colors.brand else TdsTheme.colors.inkMuted,
+                )
+                Text(
+                    text = "›",
+                    style = TdsTheme.typography.t5,
+                    color = TdsTheme.colors.inkMuted,
+                )
+            }
+        },
+        showTopDivider = showTopDivider,
+        onClick = { showPicker = true },
+    )
+
+    if (showPicker) {
+        val initialTime = parsedTime ?: LocalTime.now()
+        val timePickerState = rememberTimePickerState(
+            initialHour = initialTime.hour,
+            initialMinute = initialTime.minute,
+            is24Hour = item.is24Hour,
+        )
+
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = {
+                Text(
+                    text = item.title.asString(),
+                    style = TdsTheme.typography.t5,
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val selected = LocalTime.of(timePickerState.hour, timePickerState.minute)
+                        onSelect(selected.format(ISO_TIME_MINUTE_FORMATTER))
+                        showPicker = false
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.plugin_settings_picker_confirm),
+                        style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.Bold),
+                        color = TdsTheme.colors.brand,
+                    )
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (parsedTime != null) {
+                        TextButton(
+                            onClick = {
+                                onSelect("")
+                                showPicker = false
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.plugin_settings_secret_clear),
+                                style = TdsTheme.typography.t6,
+                                color = TdsTheme.colors.red,
+                            )
+                        }
+                    }
+                    TextButton(onClick = { showPicker = false }) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            style = TdsTheme.typography.t6,
+                            color = TdsTheme.colors.inkSecondary,
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PluginDateTimeRow(
+    item: PluginSettingItem.DateTime,
+    persistedValue: String,
+    showTopDivider: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    val parsedDateTime = remember(persistedValue) {
+        persistedValue.takeIf { it.isNotBlank() }?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+    }
+    // 0 = closed, 1 = date step, 2 = time step
+    var pickerStep by rememberSaveable(item.key) { mutableStateOf(0) }
+    var pendingDateIso by rememberSaveable(item.key) { mutableStateOf("") }
+
+    val fallbackLabel = item.placeholder.asString().ifBlank { stringResource(R.string.plugin_settings_picker_unset) }
+    val displayValue = parsedDateTime?.let { dt ->
+        val datePart = dt.toLocalDate().format(DISPLAY_DATE_FORMATTER)
+        val timePart = dt.toLocalTime().format(
+            if (item.is24Hour) DISPLAY_TIME_24_FORMATTER else DISPLAY_TIME_12_FORMATTER,
+        )
+        "$datePart $timePart"
+    } ?: fallbackLabel
+
+    TdsListRow(
+        title = item.title.asString(),
+        subtitle = item.subtitle?.asString(),
+        trailing = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = displayValue,
+                    style = TdsTheme.typography.t7.copy(fontWeight = FontWeight.SemiBold).tabular(),
+                    color = if (parsedDateTime != null) TdsTheme.colors.brand else TdsTheme.colors.inkMuted,
+                )
+                Text(
+                    text = "›",
+                    style = TdsTheme.typography.t5,
+                    color = TdsTheme.colors.inkMuted,
+                )
+            }
+        },
+        showTopDivider = showTopDivider,
+        onClick = {
+            pendingDateIso = (parsedDateTime?.toLocalDate() ?: LocalDate.now()).toString()
+            pickerStep = 1
+        },
+    )
+
+    if (pickerStep == 1) {
+        val seedDate = remember(pendingDateIso, parsedDateTime) {
+            runCatching { LocalDate.parse(pendingDateIso) }.getOrNull()
+                ?: parsedDateTime?.toLocalDate()
+                ?: LocalDate.now()
+        }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = seedDate
+                .atStartOfDay(ZoneOffset.UTC)
+                .toInstant()
+                .toEpochMilli(),
+        )
+
+        DatePickerDialog(
+            onDismissRequest = { pickerStep = 0 },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val selectedMillis = datePickerState.selectedDateMillis
+                        val selectedDate = if (selectedMillis != null) {
+                            Instant.ofEpochMilli(selectedMillis).atZone(ZoneOffset.UTC).toLocalDate()
+                        } else {
+                            seedDate
+                        }
+                        pendingDateIso = selectedDate.toString()
+                        pickerStep = 2
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.plugin_settings_picker_next),
+                        style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.Bold),
+                        color = TdsTheme.colors.brand,
+                    )
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (parsedDateTime != null) {
+                        TextButton(
+                            onClick = {
+                                onSelect("")
+                                pickerStep = 0
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.plugin_settings_secret_clear),
+                                style = TdsTheme.typography.t6,
+                                color = TdsTheme.colors.red,
+                            )
+                        }
+                    }
+                    TextButton(onClick = { pickerStep = 0 }) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            style = TdsTheme.typography.t6,
+                            color = TdsTheme.colors.inkSecondary,
+                        )
+                    }
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (pickerStep == 2) {
+        val initialTime = parsedDateTime?.toLocalTime() ?: LocalTime.now()
+        val timePickerState = rememberTimePickerState(
+            initialHour = initialTime.hour,
+            initialMinute = initialTime.minute,
+            is24Hour = item.is24Hour,
+        )
+        val chosenDate = remember(pendingDateIso) {
+            runCatching { LocalDate.parse(pendingDateIso) }.getOrElse { LocalDate.now() }
+        }
+
+        AlertDialog(
+            onDismissRequest = { pickerStep = 0 },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.plugin_settings_picker_time_title),
+                        style = TdsTheme.typography.t5,
+                    )
+                    Text(
+                        text = chosenDate.format(DISPLAY_DATE_FORMATTER),
+                        style = TdsTheme.typography.t7.tabular(),
+                        color = TdsTheme.colors.inkMuted,
+                    )
+                }
+            },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val selectedDateTime = LocalDateTime.of(
+                            chosenDate,
+                            LocalTime.of(timePickerState.hour, timePickerState.minute),
+                        )
+                        onSelect(selectedDateTime.format(ISO_DATETIME_MINUTE_FORMATTER))
+                        pickerStep = 0
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.plugin_settings_picker_confirm),
+                        style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.Bold),
+                        color = TdsTheme.colors.brand,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickerStep = 1 }) {
+                    Text(
+                        text = stringResource(R.string.action_previous),
+                        style = TdsTheme.typography.t6,
+                        color = TdsTheme.colors.inkSecondary,
+                    )
+                }
+            },
+        )
+    }
+}
+
 @TossFrontScreenPreview
 @Composable
 private fun PluginSettingsScreenPreview() {
@@ -819,6 +1258,21 @@ private fun PluginSettingsScreenPreview() {
                     title = "지하철 표시",
                     defaultValue = true,
                 ),
+                PluginSettingItem.Date(
+                    key = "start_date",
+                    title = "기준 날짜",
+                    defaultValue = "2026-12-18",
+                ),
+                PluginSettingItem.Time(
+                    key = "morning_brief_time",
+                    title = "출근 브리핑 시간",
+                    defaultValue = "08:30",
+                ),
+                PluginSettingItem.DateTime(
+                    key = "next_reminder",
+                    title = "예약 일시",
+                    defaultValue = "2026-12-18T09:00",
+                ),
                 PluginSettingItem.NavigationRow(
                     id = "manage_stops",
                     title = "즐겨찾는 역 · 정류장 관리",
@@ -829,6 +1283,9 @@ private fun PluginSettingsScreenPreview() {
             settingValues = mapOf(
                 "refresh_interval_sec" to "30",
                 "show_subway" to "true",
+                "start_date" to "2026-12-18",
+                "morning_brief_time" to "08:30",
+                "next_reminder" to "2026-12-18T09:00",
             ),
             secretStore = remember { InMemoryPluginSecretStore(mapOf("transit_api_key" to "sample-key")) },
             diagnostics = emptyList(),

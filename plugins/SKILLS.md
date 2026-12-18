@@ -22,6 +22,9 @@ A plugin can contribute up to four surfaces without editing `:app`, `settings.gr
      - `TextInput` — single-line input with inline validation and explicit Save / IME Done commit
      - `SecretText` — masked input (show/hide/clear) persisted in per-plugin Android Keystore AES-GCM and auto-registered with `LogRedactor`
      - `SingleSelect` — chip selector (`SelectOption`)
+     - `Date` — calendar date picker stored as ISO-8601 `YYYY-MM-DD` (read via `settingsValues.getLocalDate` / `localDateFlow`)
+     - `Time` — clock time picker (`is24Hour`) stored as ISO-8601 `HH:mm` (read via `settingsValues.getLocalTime` / `localTimeFlow`)
+     - `DateTime` — 2-step date + time picker (`is24Hour`) stored as ISO-8601 `YYYY-MM-DDTHH:mm` (read via `settingsValues.getLocalDateTime` / `localDateTimeFlow`)
      - `NavigationRow` — escape hatch launching `FullScreenContent(destination)` (accessible even while the plugin is disabled so users can pre-configure before enabling)
      - `ActionRow` — async button (`suspend () -> Result<String>`) whose result displays in the host snackbar
 3. **Full-Screen Subpages (`LauncherPlugin.FullScreenContent`)**

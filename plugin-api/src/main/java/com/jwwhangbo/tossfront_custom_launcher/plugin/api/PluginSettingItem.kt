@@ -263,4 +263,137 @@ sealed interface PluginSettingItem {
             onTrigger = onTrigger,
         )
     }
+
+    /**
+     * Local calendar date stored as ISO-8601 `YYYY-MM-DD` (or empty string when unset).
+     */
+    data class Date(
+        val key: String,
+        val title: PluginText,
+        val subtitle: PluginText? = null,
+        val placeholder: PluginText = PluginText.Raw(""),
+        val defaultValue: String = "",
+    ) : PluginSettingItem {
+        override val itemKey: String get() = "date:$key"
+
+        constructor(
+            key: String,
+            title: String,
+            subtitle: String? = null,
+            placeholder: String = "",
+            defaultValue: String = "",
+        ) : this(
+            key = key,
+            title = PluginText.Raw(title),
+            subtitle = subtitle?.let(PluginText::Raw),
+            placeholder = PluginText.Raw(placeholder),
+            defaultValue = defaultValue,
+        )
+
+        constructor(
+            key: String,
+            @StringRes titleRes: Int,
+            @StringRes subtitleRes: Int? = null,
+            @StringRes placeholderRes: Int? = null,
+            defaultValue: String = "",
+        ) : this(
+            key = key,
+            title = PluginText.Resource(titleRes),
+            subtitle = subtitleRes?.let { PluginText.Resource(it) },
+            placeholder = placeholderRes?.let { PluginText.Resource(it) } ?: PluginText.Raw(""),
+            defaultValue = defaultValue,
+        )
+    }
+
+    /**
+     * Local wall-clock time stored as ISO-8601 `HH:mm` (24-hour, or empty string when unset).
+     */
+    data class Time(
+        val key: String,
+        val title: PluginText,
+        val subtitle: PluginText? = null,
+        val placeholder: PluginText = PluginText.Raw(""),
+        val defaultValue: String = "",
+        val is24Hour: Boolean = true,
+    ) : PluginSettingItem {
+        override val itemKey: String get() = "time:$key"
+
+        constructor(
+            key: String,
+            title: String,
+            subtitle: String? = null,
+            placeholder: String = "",
+            defaultValue: String = "",
+            is24Hour: Boolean = true,
+        ) : this(
+            key = key,
+            title = PluginText.Raw(title),
+            subtitle = subtitle?.let(PluginText::Raw),
+            placeholder = PluginText.Raw(placeholder),
+            defaultValue = defaultValue,
+            is24Hour = is24Hour,
+        )
+
+        constructor(
+            key: String,
+            @StringRes titleRes: Int,
+            @StringRes subtitleRes: Int? = null,
+            @StringRes placeholderRes: Int? = null,
+            defaultValue: String = "",
+            is24Hour: Boolean = true,
+        ) : this(
+            key = key,
+            title = PluginText.Resource(titleRes),
+            subtitle = subtitleRes?.let { PluginText.Resource(it) },
+            placeholder = placeholderRes?.let { PluginText.Resource(it) } ?: PluginText.Raw(""),
+            defaultValue = defaultValue,
+            is24Hour = is24Hour,
+        )
+    }
+
+    /**
+     * Local date and time stored as ISO-8601 `YYYY-MM-DDTHH:mm` (or empty string when unset).
+     */
+    data class DateTime(
+        val key: String,
+        val title: PluginText,
+        val subtitle: PluginText? = null,
+        val placeholder: PluginText = PluginText.Raw(""),
+        val defaultValue: String = "",
+        val is24Hour: Boolean = true,
+    ) : PluginSettingItem {
+        override val itemKey: String get() = "datetime:$key"
+
+        constructor(
+            key: String,
+            title: String,
+            subtitle: String? = null,
+            placeholder: String = "",
+            defaultValue: String = "",
+            is24Hour: Boolean = true,
+        ) : this(
+            key = key,
+            title = PluginText.Raw(title),
+            subtitle = subtitle?.let(PluginText::Raw),
+            placeholder = PluginText.Raw(placeholder),
+            defaultValue = defaultValue,
+            is24Hour = is24Hour,
+        )
+
+        constructor(
+            key: String,
+            @StringRes titleRes: Int,
+            @StringRes subtitleRes: Int? = null,
+            @StringRes placeholderRes: Int? = null,
+            defaultValue: String = "",
+            is24Hour: Boolean = true,
+        ) : this(
+            key = key,
+            title = PluginText.Resource(titleRes),
+            subtitle = subtitleRes?.let { PluginText.Resource(it) },
+            placeholder = placeholderRes?.let { PluginText.Resource(it) } ?: PluginText.Raw(""),
+            defaultValue = defaultValue,
+            is24Hour = is24Hour,
+        )
+    }
 }

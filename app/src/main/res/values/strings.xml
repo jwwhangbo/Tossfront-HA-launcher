@@ -151,6 +151,10 @@
     <string name="plugin_settings_secret_clear">지우기</string>
     <string name="plugin_settings_save">저장</string>
     <string name="plugin_settings_saved_snackbar">설정을 저장했어요</string>
+    <string name="plugin_settings_picker_unset">선택 안 됨</string>
+    <string name="plugin_settings_picker_confirm">확인</string>
+    <string name="plugin_settings_picker_next">다음</string>
+    <string name="plugin_settings_picker_time_title">시간 선택</string>
     <string name="plugin_settings_action_running">실행 중…</string>
     <string name="plugin_settings_reset_group">데이터 관리</string>
     <string name="plugin_settings_reset_title">플러그인 데이터 초기화</string>
