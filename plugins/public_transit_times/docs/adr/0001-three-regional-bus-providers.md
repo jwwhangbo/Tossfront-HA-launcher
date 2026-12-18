@@ -1,0 +1,3 @@
+# Use three regional bus providers (Seoul TOPIS, Gyeonggi GBIS v2, and National TAGO)
+
+Although National TAGO (`1613000`) includes Gyeonggi-do municipalities (`citycode` `31*`) alongside other non-Seoul cities, it omits live remaining seat counts (`remainSeatCnt`) and vehicle IDs (`vehId`). Because remaining seat availability is essential for boarding Gyeonggi commuter and highway express buses—and vehicle IDs improve arrival timestamp inference—we integrate Gyeonggi GBIS v2 (`6410000`) as a dedicated provider for Gyeonggi-do, exclude Seoul (`11`) and Gyeonggi (`31*`) from TAGO's city list, and share the user's single `data.go.kr` Service Key across Seoul TOPIS, Gyeonggi GBIS v2, and National TAGO.

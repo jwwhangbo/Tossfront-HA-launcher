@@ -1,6 +1,6 @@
 # Toss Front Custom Launcher
 
-A custom home dashboard for Toss Front 1st Gen that controls local smart-home equipment and displays nearby public transit arrivals.
+A custom home dashboard for Toss Front 1st Gen that controls local smart-home equipment.
 
 ## Language
 
