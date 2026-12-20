@@ -1,6 +1,6 @@
 <resources>
     <string name="public_transit_times_name">대중교통 도착 정보</string>
-    <string name="public_transit_times_description">즐겨찾는 지하철역 · 버스 정류장의 실시간 도착 정보를 표시해요</string>
+    <string name="public_transit_times_description">선택한 버스 노선의 도착 정보와 지난 기록을 비교해요</string>
 
     <!-- Settings Schema -->
     <string name="public_transit_times_section_api">API 및 갱신</string>
@@ -8,33 +8,36 @@
     <string name="public_transit_times_setting_api_key_subtitle">암호화되어 기기에만 저장돼요</string>
     <string name="public_transit_times_setting_api_key_placeholder">API 키를 입력해 주세요</string>
     <string name="public_transit_times_setting_interval">새로고침 주기</string>
-    <string name="public_transit_times_interval_30s">30초마다</string>
-    <string name="public_transit_times_interval_60s">60초마다</string>
-    <string name="public_transit_times_section_display">표시 항목</string>
-    <string name="public_transit_times_setting_show_subway">지하철 표시</string>
-    <string name="public_transit_times_setting_show_bus">버스 표시</string>
-    <string name="public_transit_times_setting_manage_stops">즐겨찾는 역 · 정류장 관리</string>
-    <string name="public_transit_times_setting_manage_stops_subtitle">홈 화면에 표시할 역과 정류장을 추가해요</string>
+    <string name="public_transit_times_interval_60s">1분마다</string>
+    <string name="public_transit_times_interval_180s">3분마다</string>
+    <string name="public_transit_times_interval_300s">5분마다</string>
+    <string name="public_transit_times_section_history">도착 기록</string>
+    <string name="public_transit_times_setting_background">백그라운드 도착 기록</string>
+    <string name="public_transit_times_setting_start">활성 시작 시간</string>
+    <string name="public_transit_times_setting_end">활성 종료 시간</string>
+    <string name="public_transit_times_section_stops">고정한 버스 노선</string>
+    <string name="public_transit_times_setting_manage_stops">버스 정류장 관리</string>
+    <string name="public_transit_times_setting_manage_stops_subtitle">버스 정류장과 노선을 관리해요</string>
 
     <!-- Home Section -->
     <string name="public_transit_times_home_badge_ready">준비됨</string>
     <string name="public_transit_times_home_badge_setup">설정 필요</string>
-    <string name="public_transit_times_home_empty_title">대중교통 정보를 설정해 주세요</string>
-    <string name="public_transit_times_home_empty_subtitle">API 키를 등록하고 즐겨찾는 역 · 정류장을 추가하면 실시간 도착 시간이 표시돼요.</string>
+    <string name="public_transit_times_home_empty_title">버스 도착 정보를 설정해 주세요</string>
+    <string name="public_transit_times_home_empty_subtitle">API 키를 등록하고 버스 노선을 선택해 주세요.</string>
     <string name="public_transit_times_home_ready_title">API 키가 연결되었어요</string>
-    <string name="public_transit_times_home_ready_subtitle">실시간 도착 조회 연동 전 스켈레톤 상태예요. %1$s초 주기로 갱신하도록 설정되어 있어요.</string>
-    <string name="public_transit_times_home_cta_manage_stops">정류장 · 역 관리</string>
+    <string name="public_transit_times_home_ready_subtitle">선택한 버스 노선을 %1$s분마다 갱신해요.</string>
+    <string name="public_transit_times_home_cta_manage_stops">버스 정류장 관리</string>
     <string name="public_transit_times_home_cta_settings">플러그인 설정</string>
 
     <!-- Full-Screen Subpages -->
-    <string name="public_transit_times_stops_title">정류장 · 역 관리</string>
+    <string name="public_transit_times_stops_title">버스 정류장 관리</string>
     <string name="public_transit_times_stops_subtitle">즐겨찾는 정류장 스켈레톤</string>
-    <string name="public_transit_times_stops_empty_title">등록된 정류장 · 역이 없어요</string>
+    <string name="public_transit_times_stops_empty_title">등록된 버스 정류장이 없어요</string>
     <string name="public_transit_times_stops_empty_subtitle">아래 버튼으로 정류장 추가 화면을 열어 2단계 플러그인 네비게이션을 확인할 수 있어요.</string>
-    <string name="public_transit_times_stops_add_cta">정류장 · 역 추가하기</string>
-    <string name="public_transit_times_add_stop_title">정류장 · 역 추가</string>
+    <string name="public_transit_times_stops_add_cta">버스 정류장 추가하기</string>
+    <string name="public_transit_times_add_stop_title">버스 정류장 추가</string>
     <string name="public_transit_times_add_stop_subtitle">2단계 내부 라우트 데모</string>
-    <string name="public_transit_times_add_stop_placeholder">지하철역 또는 버스 정류장 검색 (예정)</string>
+    <string name="public_transit_times_add_stop_placeholder">버스 정류장 검색 (예정)</string>
     <string name="public_transit_times_add_stop_description">뒤로 가기 버튼이나 시스템 Back 제스처를 누르면 이전 정류장 관리 화면으로 돌아가요.</string>
     <string name="public_transit_times_add_stop_back_cta">목록으로 돌아가기</string>
 </resources>

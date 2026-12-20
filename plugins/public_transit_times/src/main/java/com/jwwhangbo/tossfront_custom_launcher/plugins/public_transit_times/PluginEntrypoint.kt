@@ -23,7 +23,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.jwwhangbo.tossfront_custom_launcher.core.log.d
+import java.time.Clock
+import java.time.ZoneId
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.FakePluginHostContext
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.LauncherPlugin
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginDescriptor
@@ -44,10 +45,6 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsTextField
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 
 /**
  * Minimal drop-in skeleton plugin validating the end-to-end plugin system:
@@ -68,30 +65,17 @@ class PluginEntrypoint : LauncherPlugin {
 
     private var hostContext: PluginHostContext? = null
 
-    private val _isPollingActive = MutableStateFlow(false)
-    val isPollingActive: StateFlow<Boolean> = _isPollingActive.asStateFlow()
+    private var service: DefaultBusArrivalService? = null
+    internal val busService: BusArrivalService? get() = service
 
     override fun initialize(hostContext: PluginHostContext) {
         this.hostContext = hostContext
+        service = DefaultBusArrivalService(hostContext, TransitStores(hostContext), Clock.system(ZoneId.of("Asia/Seoul")))
     }
 
-    override fun onStart(pluginScope: CoroutineScope) {
-        val context = hostContext ?: return
-        pluginScope.launch {
-            context.isHomeInteractive.collect { interactive ->
-                _isPollingActive.value = interactive
-                context.logger.d(TAG, "Home interactive state changed: $interactive")
-            }
-        }
-    }
-
-    override fun onStop() {
-        _isPollingActive.value = false
-    }
-
-    override fun onResetData() {
-        _isPollingActive.value = false
-    }
+    override fun onStart(pluginScope: CoroutineScope) { service?.start(pluginScope) }
+    override fun onStop() { service?.stop() }
+    override fun onResetData() { service?.reset() }
 
     override fun settingsSchema(): List<PluginSettingItem> = listOf(
         PluginSettingItem.SectionHeader(
@@ -108,25 +92,17 @@ class PluginEntrypoint : LauncherPlugin {
             key = KEY_REFRESH_INTERVAL_SEC,
             titleRes = R.string.public_transit_times_setting_interval,
             options = listOf(
-                SelectOption("30", R.string.public_transit_times_interval_30s),
                 SelectOption("60", R.string.public_transit_times_interval_60s),
+                SelectOption("180", R.string.public_transit_times_interval_180s),
+                SelectOption("300", R.string.public_transit_times_interval_300s),
             ),
             defaultValue = DEFAULT_REFRESH_INTERVAL_SEC,
         ),
-        PluginSettingItem.SectionHeader(
-            id = "display",
-            titleRes = R.string.public_transit_times_section_display,
-        ),
-        PluginSettingItem.Toggle(
-            key = KEY_SHOW_SUBWAY,
-            titleRes = R.string.public_transit_times_setting_show_subway,
-            defaultValue = true,
-        ),
-        PluginSettingItem.Toggle(
-            key = KEY_SHOW_BUS,
-            titleRes = R.string.public_transit_times_setting_show_bus,
-            defaultValue = true,
-        ),
+        PluginSettingItem.SectionHeader(id = "history", titleRes = R.string.public_transit_times_section_history),
+        PluginSettingItem.Toggle(key = KEY_BACKGROUND_ENABLED, titleRes = R.string.public_transit_times_setting_background, defaultValue = true),
+        PluginSettingItem.Time(key = KEY_ACTIVE_START, titleRes = R.string.public_transit_times_setting_start, defaultValue = "06:00", is24Hour = true),
+        PluginSettingItem.Time(key = KEY_ACTIVE_END, titleRes = R.string.public_transit_times_setting_end, defaultValue = "23:00", is24Hour = true),
+        PluginSettingItem.SectionHeader(id = "stops", titleRes = R.string.public_transit_times_section_stops),
         PluginSettingItem.NavigationRow(
             id = "manage_stops",
             titleRes = R.string.public_transit_times_setting_manage_stops,
@@ -191,7 +167,7 @@ class PluginEntrypoint : LauncherPlugin {
                             text = if (hasApiKey) {
                                 stringResource(
                                     R.string.public_transit_times_home_ready_subtitle,
-                                    refreshInterval,
+                                    parseRefreshInterval(refreshInterval) / 60,
                                 )
                             } else {
                                 stringResource(R.string.public_transit_times_home_empty_subtitle)
@@ -331,9 +307,10 @@ class PluginEntrypoint : LauncherPlugin {
         const val PLUGIN_ID = "public_transit_times"
         const val KEY_API_KEY = "transit_api_key"
         const val KEY_REFRESH_INTERVAL_SEC = "refresh_interval_sec"
-        const val KEY_SHOW_SUBWAY = "show_subway"
-        const val KEY_SHOW_BUS = "show_bus"
-        const val DEFAULT_REFRESH_INTERVAL_SEC = "30"
+        const val KEY_BACKGROUND_ENABLED = "background_polling_enabled"
+        const val KEY_ACTIVE_START = "active_hours_start"
+        const val KEY_ACTIVE_END = "active_hours_end"
+        const val DEFAULT_REFRESH_INTERVAL_SEC = "180"
         const val DEST_STOPS = "stops"
         const val DEST_ADD_STOP = "add_stop"
         private const val TAG = "PublicTransitTimes"

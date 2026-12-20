@@ -30,7 +30,7 @@ internal class BusTransport(private val host: PluginHostContext, private val clo
         val supplied = host.secretStore.getSecret(PluginEntrypoint.KEY_API_KEY)?.trim().orEmpty()
         if (supplied.isEmpty()) throw BusApiException(BusApiError.MissingApiKey)
         val key = try {
-            if (Regex("%[0-9A-Fa-f]{2}").containsMatchIn(supplied)) URLDecoder.decode(supplied, StandardCharsets.UTF_8) else supplied
+            if (Regex("%[0-9A-Fa-f]{2}").containsMatchIn(supplied)) URLDecoder.decode(supplied, StandardCharsets.UTF_8.name()) else supplied
         } catch (_: IllegalArgumentException) {
             throw BusApiException(BusApiError.InvalidApiKey("Invalid key encoding"))
         }

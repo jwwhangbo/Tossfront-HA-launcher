@@ -1,64 +1,86 @@
 package com.jwwhangbo.tossfront_custom_launcher.plugins.public_transit_times
 
-import com.jwwhangbo.tossfront_custom_launcher.plugin.api.FakePluginHostContext
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginSettingItem
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PublicTransitTimesPluginTest {
-
-    @Test
-    fun `descriptor and settingsSchema declare expected resource-backed fields`() {
+    @Test fun schemaAndDefaultsMatchBusSettings() {
         val plugin = PluginEntrypoint()
-
         assertEquals(PluginEntrypoint.PLUGIN_ID, plugin.descriptor.id)
         assertTrue(plugin.descriptor.displayName is PluginText.Resource)
-        assertTrue(plugin.descriptor.description is PluginText.Resource)
-
-        val schema = plugin.settingsSchema()
-        assertTrue(schema.any { it is PluginSettingItem.SecretText && it.key == PluginEntrypoint.KEY_API_KEY })
-        assertTrue(
-            schema.any {
-                it is PluginSettingItem.SingleSelect &&
-                    it.key == PluginEntrypoint.KEY_REFRESH_INTERVAL_SEC &&
-                    it.options.map { opt -> opt.value } == listOf("30", "60")
-            },
-        )
-        assertTrue(schema.any { it is PluginSettingItem.Toggle && it.key == PluginEntrypoint.KEY_SHOW_SUBWAY })
-        assertTrue(schema.any { it is PluginSettingItem.Toggle && it.key == PluginEntrypoint.KEY_SHOW_BUS })
-        assertTrue(
-            schema.any {
-                it is PluginSettingItem.NavigationRow && it.destination == PluginEntrypoint.DEST_STOPS
-            },
-        )
+        val items = plugin.settingsSchema()
+        assertEquals(listOf(
+            "header:api", "secret:transit_api_key", "select:refresh_interval_sec", "header:history",
+            "toggle:background_polling_enabled", "time:active_hours_start", "time:active_hours_end",
+            "header:stops", "nav:manage_stops",
+        ), items.map { it.itemKey })
+        val interval = items.filterIsInstance<PluginSettingItem.SingleSelect>().single()
+        assertEquals("180", interval.defaultValue)
+        assertEquals(listOf("60", "180", "300"), interval.options.map { it.value })
+        val times = items.filterIsInstance<PluginSettingItem.Time>()
+        assertEquals(listOf("06:00", "23:00"), times.map { it.defaultValue })
+        assertTrue(times.all { it.is24Hour })
+        assertEquals("stops", items.filterIsInstance<PluginSettingItem.NavigationRow>().single().destination)
+        assertEquals(180, parseRefreshInterval("30"))
+        assertEquals(180, parseRefreshInterval("unsupported"))
     }
+    @Test fun initializeStartStopResetKeepStoresAndFlowsConsistent() = runTest {
+        BusTestFixture(this).use { f ->
+            val plugin = PluginEntrypoint()
+            plugin.initialize(f.host)
+            assertEquals(0, f.server.requestCount)
+            val service = requireNotNull(plugin.busService)
+            val stores = TransitStores(f.host)
+            fun freshScope() = CoroutineScope(backgroundScope.coroutineContext +
+                SupervisorJob(backgroundScope.coroutineContext[Job]))
+            suspend fun stop(scope: CoroutineScope) {
+                plugin.onStop()
+                scope.coroutineContext[Job]!!.cancelAndJoin()
+            }
 
-    @Test
-    fun `onStart tracks isHomeInteractive and onStop halts polling`() = runTest(UnconfinedTestDispatcher()) {
-        val fakeHost = FakePluginHostContext(
-            pluginId = PluginEntrypoint.PLUGIN_ID,
-            initialInteractive = false,
-        )
-        val plugin = PluginEntrypoint()
-        plugin.initialize(fakeHost)
+            val first = freshScope()
+            plugin.onStart(first)
+            val pin = service.pinRoute(
+                BusStop(TransitRegion.Seoul, "01234", "01234", "강남역"),
+                BusRoute("R1", "100", BusRouteType.TRUNK),
+            )
+            runCurrent()
+            assertEquals(listOf(pin), service.pinnedRoutes.value)
+            assertEquals(BusApiError.MissingApiKey, service.liveArrivals.value[pin.key]?.lastError)
+            stop(first)
 
-        plugin.onStart(backgroundScope)
-        assertFalse(plugin.isPollingActive.value)
+            val second = freshScope()
+            plugin.onStart(second)
+            runCurrent()
+            assertEquals(listOf(pin), service.pinnedRoutes.value)
+            assertEquals(listOf(pin), stores.pins.data.first())
+            stop(second)
 
-        fakeHost.interactiveFlow.value = true
-        assertTrue(plugin.isPollingActive.value)
-
-        fakeHost.interactiveFlow.value = false
-        assertFalse(plugin.isPollingActive.value)
-
-        plugin.onStop()
-        assertFalse(plugin.isPollingActive.value)
+            // Simulate the host resetting each cached store before onResetData.
+            stores.pins.updateData { emptyList() }
+            stores.history.updateData { emptyMap() }
+            stores.cities.updateData { TagoCitiesDocument() }
+            f.host.fakeSecrets.wipeAll()
+            f.host.fakeSettings.clear()
+            plugin.onResetData()
+            val third = freshScope()
+            plugin.onStart(third)
+            runCurrent()
+            assertTrue(service.pinnedRoutes.value.isEmpty())
+            assertTrue(service.liveArrivals.value.isEmpty())
+            assertEquals(0, f.server.requestCount)
+            stop(third)
+        }
     }
 }
