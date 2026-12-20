@@ -166,6 +166,14 @@
     <string name="plugin_settings_reset_done">플러그인 데이터를 초기화했어요</string>
 
     <string name="settings_group_launcher">런처 및 화면</string>
+    <string name="settings_schedule">화면 켜짐 예약</string>
+    <string name="settings_schedule_hint">매일 이 시간 동안 화면을 켜 둬요</string>
+    <string name="settings_schedule_start">시작 시간</string>
+    <string name="settings_schedule_end">종료 시간</string>
+    <string name="settings_schedule_next_day">다음 날 %1$s</string>
+    <string name="settings_schedule_all_day">24시간</string>
+    <string name="settings_schedule_permission">정확한 알람 허용</string>
+    <string name="settings_schedule_delay">허용하지 않으면 화면이 늦게 켜질 수 있어요</string>
     <string name="settings_theme_title">화면 테마</string>
     <string name="settings_theme_light">TDS 라이트 ›</string>
     <string name="settings_theme_dark">TDS 다크 ›</string>

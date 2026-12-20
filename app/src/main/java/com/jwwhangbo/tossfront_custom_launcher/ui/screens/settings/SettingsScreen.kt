@@ -43,6 +43,7 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsIconContainer
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsListRow
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsStatusBadge
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
+import com.jwwhangbo.tossfront_custom_launcher.ui.model.ScreenSchedule
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiServerSummary
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiThemePreference
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.WireframeSampleData
@@ -68,6 +69,7 @@ data class SettingsUiState(
     val discoveredCount: Int,
     val discoveryRuleCount: Int,
     val themePreference: UiThemePreference,
+    val screenSchedule: ScreenSchedule = ScreenSchedule(),
     val installedPlugins: List<UiPluginSummary> = emptyList(),
 )
 
@@ -87,6 +89,7 @@ fun SettingsScreen(
     onCycleTheme: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onScheduleChange: (ScreenSchedule) -> Unit = {},
     onOpenPluginSettings: (String) -> Unit = {},
 ) {
     // Entry guard: auto-start mDNS discovery on Settings entry only when no active server / disconnected.
@@ -132,6 +135,8 @@ fun SettingsScreen(
 
         LauncherSystemSettingsCard(
             themePreference = state.themePreference,
+            schedule = state.screenSchedule,
+            onScheduleChange = onScheduleChange,
             onCycleTheme = onCycleTheme,
             onOpenSystemSettings = onOpenSystemSettings,
         )
@@ -412,6 +417,8 @@ private fun PluginsSettingsCard(
 
 @Composable
 private fun LauncherSystemSettingsCard(
+    schedule: ScreenSchedule,
+    onScheduleChange: (ScreenSchedule) -> Unit,
     themePreference: UiThemePreference,
     onCycleTheme: () -> Unit,
     onOpenSystemSettings: () -> Unit,
@@ -444,6 +451,8 @@ private fun LauncherSystemSettingsCard(
             },
             onClick = onCycleTheme,
         )
+
+        ScreenScheduleRows(schedule, onScheduleChange)
 
         TdsListRow(
             title = stringResource(R.string.settings_android_system_title),

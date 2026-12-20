@@ -7,6 +7,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -21,7 +25,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         hideNavigationBar()
         val appContainer = (applicationContext as TossFrontLauncherApp).appContainer
+        val scheduler = ScreenScheduler(applicationContext)
+        val initialSchedule = scheduler.read()
+        if (initialSchedule.enabled) scheduler.scheduleNext(initialSchedule)
         setContent {
+            var schedule by remember { mutableStateOf(initialSchedule) }
             val stateHolder = rememberHaLauncherStateHolder(appContainer)
             val darkTheme = when (stateHolder.themePreference) {
                 UiThemePreference.Light -> false
@@ -32,6 +40,11 @@ class MainActivity : ComponentActivity() {
             TdsTheme(darkTheme = darkTheme) {
                 LauncherApp(
                     stateHolder = stateHolder,
+                    screenSchedule = schedule,
+                    onScheduleChange = {
+                        scheduler.save(it)
+                        schedule = it
+                    },
                     pluginRuntimeManager = appContainer.pluginRuntimeManager,
                     onOpenSystemSettings = {
                         runCatching {

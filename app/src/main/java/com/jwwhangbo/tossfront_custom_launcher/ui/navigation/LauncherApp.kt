@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -53,6 +54,7 @@ import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginUiContext
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.FakeLauncherStateHolder
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.LauncherStateHolder
+import com.jwwhangbo.tossfront_custom_launcher.ui.model.ScreenSchedule
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.UiEntityDomain
 import com.jwwhangbo.tossfront_custom_launcher.ui.model.rememberFakeLauncherStateHolder
 import com.jwwhangbo.tossfront_custom_launcher.ui.screens.automation.AutomationScreen
@@ -91,6 +93,8 @@ fun LauncherApp(
     navController: NavHostController = rememberNavController(),
     onOpenSystemSettings: () -> Unit = {},
     applySystemBarPadding: Boolean = true,
+    screenSchedule: ScreenSchedule = ScreenSchedule(),
+    onScheduleChange: (ScreenSchedule) -> Unit = {},
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentTab = backStackEntry?.destination.toMainTabOrNull()
@@ -130,11 +134,19 @@ fun LauncherApp(
         ConnectionState.Disconnected -> TopBarHaStatus.Disconnected
     }
 
-    val (timeText, dateText) = rememberSystemClockTexts()
+    val now = rememberSystemClock()
+    if (now != null && screenSchedule.activeAt(now.toLocalTime())) {
+        val view = LocalView.current
+        DisposableEffect(view) {
+            val previous = view.keepScreenOn
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = previous }
+        }
+    }
 
     val topBarState = LauncherTopBarState(
-        timeText = timeText,
-        dateText = dateText,
+        timeText = now?.format(TOP_BAR_TIME_FORMATTER) ?: stringResource(R.string.top_bar_sample_time),
+        dateText = now?.format(TOP_BAR_DATE_FORMATTER) ?: stringResource(R.string.top_bar_sample_date),
         haStatus = topBarHaStatus,
         indoorTemperatureText = stringResource(R.string.top_bar_sample_temperature),
     )
@@ -233,6 +245,7 @@ fun LauncherApp(
                                 discoveryRuleCount = stateHolder.discoveryRules.ruleCount,
                                 themePreference = stateHolder.themePreference,
                                 installedPlugins = pluginSummaries,
+                                screenSchedule = screenSchedule,
                             ),
                             onStartDiscovery = { stateHolder.startDiscovery() },
                             onStopDiscovery = { stateHolder.stopDiscovery() },
@@ -247,6 +260,7 @@ fun LauncherApp(
                             onOpenDiscoverySettings = {
                                 navController.navigate(AppRoute.DiscoverySettings)
                             },
+                            onScheduleChange = onScheduleChange,
                             onCycleTheme = { stateHolder.cycleThemePreference() },
                             onOpenSystemSettings = onOpenSystemSettings,
                             onOpenPluginSettings = { pluginId ->
@@ -627,10 +641,8 @@ private fun rememberIsAppInteractive(): Boolean {
 }
 
 @Composable
-private fun rememberSystemClockTexts(): Pair<String, String> {
-    if (LocalInspectionMode.current) {
-        return stringResource(R.string.top_bar_sample_time) to stringResource(R.string.top_bar_sample_date)
-    }
+private fun rememberSystemClock(): ZonedDateTime? {
+    if (LocalInspectionMode.current) return null
 
     val context = LocalContext.current
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
@@ -642,6 +654,7 @@ private fun rememberSystemClockTexts(): Pair<String, String> {
             }
         }
         val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -658,9 +671,7 @@ private fun rememberSystemClockTexts(): Pair<String, String> {
         }
     }
 
-    return remember(now) {
-        now.format(TOP_BAR_TIME_FORMATTER) to now.format(TOP_BAR_DATE_FORMATTER)
-    }
+    return now
 }
 
 private fun NavDestination?.toMainTabOrNull(): MainTab? = when {
