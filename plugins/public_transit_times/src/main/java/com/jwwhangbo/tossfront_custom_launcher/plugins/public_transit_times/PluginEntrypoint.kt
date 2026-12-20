@@ -44,14 +44,18 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsSectionHeader
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsTextField
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
+import com.jwwhangbo.tossfront_custom_launcher.core.log.w
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Minimal drop-in skeleton plugin validating the end-to-end plugin system:
  * compile-time discovery, @StringRes descriptors/settings, SecretText, isHomeInteractive polling,
  * HomeSection rendering, and a 2-step plugin-owned FullScreenContent stack with TdsPluginScaffold.
  */
-class PluginEntrypoint : LauncherPlugin {
+class PluginEntrypoint internal constructor(private val initialKey: String) : LauncherPlugin {
+    constructor() : this(BuildConfig.TRANSIT_API_KEY)
 
     override val descriptor: PluginDescriptor = PluginDescriptor(
         id = PLUGIN_ID,
@@ -73,9 +77,33 @@ class PluginEntrypoint : LauncherPlugin {
         service = DefaultBusArrivalService(hostContext, TransitStores(hostContext), Clock.system(ZoneId.of("Asia/Seoul")))
     }
 
-    override fun onStart(pluginScope: CoroutineScope) { service?.start(pluginScope) }
+    private var resetRequested = false
+
+    override fun onStart(pluginScope: CoroutineScope) {
+        val host = hostContext ?: return
+        service?.start(pluginScope)
+        if (initialKey.isBlank()) return
+        pluginScope.launch {
+            try {
+                val initialized = host.dataStore("api_key_initialized.json", KeyInitializedSerializer)
+                initialized.updateData { done ->
+                    if (!done && !resetRequested && host.secretStore.getSecret(KEY_API_KEY) == null) {
+                        host.secretStore.putSecret(KEY_API_KEY, initialKey)
+                    }
+                    true
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                host.logger.w(TAG, "Could not initialize the transit API key")
+            }
+        }
+    }
     override fun onStop() { service?.stop() }
-    override fun onResetData() { service?.reset() }
+    override fun onResetData() {
+        resetRequested = true
+        service?.reset()
+    }
 
     override fun settingsSchema(): List<PluginSettingItem> = listOf(
         PluginSettingItem.SectionHeader(

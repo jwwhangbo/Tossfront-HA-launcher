@@ -32,6 +32,13 @@ internal abstract class JsonStoreSerializer<T> : Serializer<T> {
     }
 }
 
+// This marker contains only a boolean. The key itself belongs in the host secret store.
+internal object KeyInitializedSerializer : JsonStoreSerializer<Boolean>() {
+    override val defaultValue = false
+    override fun decode(value: String) = storeJson.decodeFromString<Boolean>(value)
+    override fun encode(value: Boolean) = storeJson.encodeToString(value)
+}
+
 internal object PinnedRoutesSerializer : JsonStoreSerializer<PinnedRoutesDocument>() {
     override val defaultValue: PinnedRoutesDocument = emptyList()
     override fun decode(value: String) = storeJson.decodeFromString<PinnedRoutesDocument>(value)

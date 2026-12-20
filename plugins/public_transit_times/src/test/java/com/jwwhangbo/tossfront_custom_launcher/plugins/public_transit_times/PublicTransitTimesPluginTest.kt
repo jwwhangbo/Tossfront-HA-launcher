@@ -16,7 +16,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PublicTransitTimesPluginTest {
     @Test fun schemaAndDefaultsMatchBusSettings() {
-        val plugin = PluginEntrypoint()
+        val plugin = PluginEntrypoint(initialKey = "")
         assertEquals(PluginEntrypoint.PLUGIN_ID, plugin.descriptor.id)
         assertTrue(plugin.descriptor.displayName is PluginText.Resource)
         val items = plugin.settingsSchema()
@@ -37,7 +37,7 @@ class PublicTransitTimesPluginTest {
     }
     @Test fun initializeStartStopResetKeepStoresAndFlowsConsistent() = runTest {
         BusTestFixture(this).use { f ->
-            val plugin = PluginEntrypoint()
+            val plugin = PluginEntrypoint(initialKey = "")
             plugin.initialize(f.host)
             assertEquals(0, f.server.requestCount)
             val service = requireNotNull(plugin.busService)
@@ -81,6 +81,57 @@ class PublicTransitTimesPluginTest {
             assertTrue(service.liveArrivals.value.isEmpty())
             assertEquals(0, f.server.requestCount)
             stop(third)
+        }
+    }
+
+    @Test fun debugKeySeedsOnlyOnceAndRespectsManualEdits() = runTest {
+        BusTestFixture(this).use { fixture ->
+            val secrets = fixture.host.fakeSecrets
+            val name = PluginEntrypoint.KEY_API_KEY
+            suspend fun startWith(defaultKey: String) {
+                val plugin = PluginEntrypoint(defaultKey)
+                val scope = CoroutineScope(backgroundScope.coroutineContext +
+                    SupervisorJob(backgroundScope.coroutineContext[Job]))
+                plugin.initialize(fixture.host)
+                plugin.onStart(scope)
+                runCurrent()
+                plugin.onStop()
+                scope.coroutineContext[Job]!!.cancelAndJoin()
+            }
+            startWith("")
+            assertNull(secrets.getSecret(name))
+            startWith("synthetic-default")
+            assertEquals("synthetic-default", secrets.getSecret(name))
+            secrets.putSecret(name, "manual")
+            startWith("new-build")
+            assertEquals("manual", secrets.getSecret(name))
+            secrets.removeSecret(name)
+            startWith("new-build")
+            assertNull(secrets.getSecret(name))
+        }
+    }
+
+    @Test fun firstDebugStartPreservesExistingKeyAndResetKeepsItCleared() = runTest {
+        BusTestFixture(this).use { fixture ->
+            val secrets = fixture.host.fakeSecrets
+            val name = PluginEntrypoint.KEY_API_KEY
+            secrets.putSecret(name, "already-saved")
+            val plugin = PluginEntrypoint("synthetic-default")
+            plugin.initialize(fixture.host)
+            val first = CoroutineScope(backgroundScope.coroutineContext +
+                SupervisorJob(backgroundScope.coroutineContext[Job]))
+            plugin.onStart(first)
+            runCurrent()
+            assertEquals("already-saved", secrets.getSecret(name))
+            plugin.onStop()
+            first.coroutineContext[Job]!!.cancelAndJoin()
+            secrets.wipeAll()
+            fixture.host.dataStore("api_key_initialized.json", KeyInitializedSerializer).updateData { false }
+            plugin.onResetData()
+            plugin.onStart(backgroundScope)
+            runCurrent()
+            assertNull(secrets.getSecret(name))
+            plugin.onStop()
         }
     }
 }
