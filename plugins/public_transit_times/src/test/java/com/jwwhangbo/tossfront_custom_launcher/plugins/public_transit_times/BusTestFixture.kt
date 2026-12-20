@@ -23,7 +23,9 @@ internal class BusTestFixture(val scope: TestScope) : AutoCloseable {
     val server = MockWebServer().apply { start() }
     val warnings = mutableListOf<String>()
     val clock = TestKstClock(scope)
-    private val client = OkHttpClient.Builder().addInterceptor(Interceptor { chain ->
+    var failNextRequest = false
+    private val client = OkHttpClient.Builder().retryOnConnectionFailure(false).addInterceptor(Interceptor { chain ->
+        if (failNextRequest) { failNextRequest = false; throw java.io.IOException("Synthetic offline") }
         val original = chain.request()
         require(original.url.host in setOf("ws.bus.go.kr", "apis.data.go.kr")) { "Unexpected provider host" }
         val redirected = original.url.newBuilder().scheme("http").host(server.hostName).port(server.port).build()

@@ -1,0 +1,53 @@
+package com.jwwhangbo.tossfront_custom_launcher.plugins.public_transit_times
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+internal data class BusArrivalRow(
+    val routeId: String,
+    val stopSequence: Int?,
+    val serviceStatus: RouteServiceStatus,
+    val statusMessage: String?,
+    val firstBus: ApproachingBus?,
+    val secondBus: ApproachingBus?,
+)
+
+internal interface BusProvider {
+    suspend fun searchStops(region: TransitRegion, query: String): List<BusStop>
+    suspend fun routesAtStop(stop: BusStop): List<BusRoute>
+    suspend fun arrivalsAtStop(stop: BusStop): List<BusArrivalRow>
+}
+
+internal fun JsonElement?.field(name: String): JsonElement? = (this as? JsonObject)?.get(name)
+internal fun JsonElement?.text(name: String): String? = (field(name) as? JsonPrimitive)?.content?.takeUnless { it.isBlank() || it == "null" }
+internal fun JsonElement?.number(name: String): Int? = text(name)?.toIntOrNull()
+internal fun JsonElement?.rows(): List<JsonObject> = when (this) {
+    null, JsonNull -> emptyList()
+    is JsonArray -> map { it as? JsonObject ?: throw malformed() }
+    is JsonObject -> listOf(this)
+    is JsonPrimitive -> if (content.isEmpty()) emptyList() else throw malformed()
+}
+internal fun malformed(): BusApiException = BusApiException(BusApiError.ProviderError("INVALID_ENVELOPE", "Malformed provider response"))
+internal fun JsonElement?.requiredText(name: String): String = text(name) ?: throw malformed()
+internal fun vehicleId(value: String?): String? = value?.takeUnless { it == "0" || it.isBlank() }
+
+internal fun category(label: String?): BusRouteType = when (label) {
+    "간선버스" -> BusRouteType.TRUNK
+    "지선버스" -> BusRouteType.BRANCH
+    "급행버스", "광역버스" -> BusRouteType.EXPRESS
+    "마을버스" -> BusRouteType.TOWN
+    "공항버스" -> BusRouteType.AIRPORT
+    "심야버스" -> BusRouteType.NIGHT
+    "일반버스", "좌석버스" -> BusRouteType.REGULAR
+    else -> BusRouteType.OTHER
+}
+internal fun crowding(level: Int?, base: Int): BusCrowding? = when (level) {
+    base -> BusCrowding.LOW
+    base + 1 -> BusCrowding.NORMAL
+    base + 2 -> BusCrowding.CROWDED
+    base + 3 -> BusCrowding.VERY_CROWDED
+    else -> null
+}

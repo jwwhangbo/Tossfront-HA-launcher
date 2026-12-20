@@ -1,0 +1,98 @@
+package com.jwwhangbo.tossfront_custom_launcher.plugins.public_transit_times
+
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import org.junit.Assert.*
+import org.junit.Test
+
+class GbisProviderTest {
+    @Test fun arrivalSlotsPreserveSecondsSeatsAndVehicleTypes() = runTest {
+        BusTestFixture(this).use { f ->
+            f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+            val body = """{"response":{"msgHeader":{"resultCode":0},"msgBody":{"busArrivalList":{"routeId":"0007","predictTimeSec1":61,"predictTime1":5,"remainSeatCnt1":0,"lowPlate1":2,"stateCd1":1,"predictTimeSec2":0,"predictTime2":4,"remainSeatCnt2":-1}}}}"""
+            f.server.enqueue(MockResponse().setBody(body))
+            val rows = GbisProvider(BusTransport(f.host)).arrivalsAtStop(BusStop(TransitRegion.Gyeonggi,"001","02134","수원역"))
+            assertEquals(61, rows.single().firstBus!!.etaSeconds)
+            assertEquals(0, rows.single().firstBus!!.remainingSeats)
+            assertTrue(rows.single().firstBus!!.isDoubleDecker)
+            assertTrue(rows.single().firstBus!!.isAtStop)
+            assertEquals(240, rows.single().secondBus!!.etaSeconds)
+            assertNull(rows.single().secondBus!!.remainingSeats)
+            assertTrue(f.server.takeRequest().path!!.contains("getBusArrivalListv2"))
+        }
+    }
+    @Test fun listShapesAndMalformedStop() = runTest {
+        BusTestFixture(this).use { f ->
+            f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+            val p = GbisProvider(BusTransport(f.host))
+            fun body(rows: String) = """{"response":{"msgHeader":{"resultCode":0},"msgBody":{"busStationList":$rows}}}"""
+            f.server.enqueue(MockResponse().setBody(body("null")))
+            assertTrue(p.searchStops(TransitRegion.Gyeonggi, "x").isEmpty())
+            f.server.enqueue(MockResponse().setBody(body("""{"stationId":"001","mobileNo":" 02134 ","stationName":"수원역"}""")))
+            assertEquals("02134", p.searchStops(TransitRegion.Gyeonggi, "x").single().stopNumber)
+            f.server.enqueue(MockResponse().setBody(body("""[{"stationId":"001","stationName":"수원역"},{"stationId":"002","stationName":"강남역"}]""")))
+            assertEquals(2, p.searchStops(TransitRegion.Gyeonggi, "x").size)
+            f.server.enqueue(MockResponse().setBody(body("""[{"stationId":"001"},42]""")))
+            try { p.searchStops(TransitRegion.Gyeonggi, "x"); fail("Expected failure") }
+            catch (e: BusApiException) { assertTrue(e.error is BusApiError.ProviderError) }
+        }
+    }
+    @Test fun populatedSlotWithMissingEtaRejectsStop() = runTest {
+        BusTestFixture(this).use { f ->
+            f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+            f.server.enqueue(MockResponse().setBody("""{"response":{"msgHeader":{"resultCode":0},"msgBody":{"busArrivalList":[{"routeId":"A","predictTime1":2},{"routeId":"B","vehId1":"V1"}]}}}"""))
+            try { GbisProvider(BusTransport(f.host)).arrivalsAtStop(BusStop(TransitRegion.Gyeonggi, "001", null, "수원역")); fail("Expected rejection") }
+            catch (e: BusApiException) { assertTrue(e.error is BusApiError.ProviderError) }
+        }
+    }
+
+    @Test fun noDataAndMalformedBody() = runTest {
+        BusTestFixture(this).use { f ->
+            f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+            val p = GbisProvider(BusTransport(f.host))
+            f.server.enqueue(MockResponse().setBody("""{"response":{"msgHeader":{"resultCode":4}}}"""))
+            assertTrue(p.searchStops(TransitRegion.Gyeonggi, "x").isEmpty())
+            f.server.enqueue(MockResponse().setBody("""{"response":{"msgHeader":{"resultCode":0},"msgBody":null}}"""))
+            try { p.searchStops(TransitRegion.Gyeonggi, "x"); fail("Expected malformed body") }
+            catch (e: BusApiException) { assertTrue(e.error is BusApiError.ProviderError) }
+        }
+    }
+
+    @Test fun routeAndArrivalListShapesAndRequestParameters() = runTest {
+        BusTestFixture(this).use { f ->
+            f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+            val p = GbisProvider(BusTransport(f.host))
+            val stop = BusStop(TransitRegion.Gyeonggi, "001", null, "수원역")
+            fun body(name: String, rows: String) = """{"response":{"msgHeader":{"resultCode":0},"msgBody":{"$name":$rows}}}"""
+            f.server.enqueue(MockResponse().setBody(body("busRouteList", "null")))
+            assertTrue(p.routesAtStop(stop).isEmpty())
+            f.server.enqueue(MockResponse().setBody(body("busRouteList", """{"routeId":"A","routeName":"100","staOrder":4,"routeTypeName":"간선버스"}""")))
+            assertEquals(BusRouteType.TRUNK, p.routesAtStop(stop).single().routeType)
+            f.server.enqueue(MockResponse().setBody(body("busRouteList", """[{"routeId":"A","routeName":"100"},{"routeId":"B","routeName":"200"}]""")))
+            assertEquals(2, p.routesAtStop(stop).size)
+            repeat(3) {
+                val url = f.server.takeRequest().requestUrl!!
+                assertEquals("/6410000/busstationservice/v2/getBusStationViaRouteListv2", url.encodedPath)
+                assertEquals("001", url.queryParameter("stationId"))
+                assertEquals("json", url.queryParameter("format"))
+            }
+            f.server.enqueue(MockResponse().setBody(body("busArrivalList", "null")))
+            assertTrue(p.arrivalsAtStop(stop).isEmpty())
+            val arrivals = """[{"routeId":"A","predictTimeSec1":61,"remainSeatCnt1":15,"crowded1":4},{"routeId":"B","predictTime1":2}]"""
+            f.server.enqueue(MockResponse().setBody(body("busArrivalList", arrivals)))
+            val rows = p.arrivalsAtStop(stop)
+            assertEquals(2, rows.size)
+            assertEquals(15, rows[0].firstBus!!.remainingSeats)
+            assertEquals(BusCrowding.VERY_CROWDED, rows[0].firstBus!!.crowding)
+            repeat(2) {
+                val url = f.server.takeRequest().requestUrl!!
+                assertEquals("/6410000/busarrivalservice/v2/getBusArrivalListv2", url.encodedPath)
+                assertEquals("001", url.queryParameter("stationId"))
+                assertEquals("json", url.queryParameter("format"))
+            }
+            f.server.enqueue(MockResponse().setBody("""{"response":{"msgHeader":{"resultCode":4}}}"""))
+            assertTrue(p.arrivalsAtStop(stop).isEmpty())
+        }
+    }
+
+}
