@@ -466,7 +466,7 @@
                   <div class="flex items-center justify-between px-1">
                     <h2 class="tds-t5">대중교통 도착 정보</h2>
                     <button onclick="refreshTransit()" class="tds-pill tds-press flex items-center gap-1 text-xs font-semibold px-3 py-1.5" style="color: var(--tds-ink-secondary);">
-                      <span id="transit-updated">12초 전 업데이트</span>
+                      <span id="transit-updated">예시 데이터</span>
                       <span>↻</span>
                     </button>
                   </div>
@@ -496,48 +496,8 @@
                     </div>
                   </div>
 
-                  <!-- Transit Card 2: Bus Stop (Multiple Pinned Routes) -->
-                  <div class="tds-card p-4 space-y-3">
-                    <div class="flex items-center justify-between">
-                      <div>
-                        <div class="tds-t6 font-bold leading-snug">강남역 중앙차로</div>
-                        <div class="tds-t7 mt-0.5 tds-tnum" style="color: var(--tds-ink-muted);">정류장 22-009 · 신논현 방면</div>
-                      </div>
-                      <span class="text-xs font-semibold px-2.5 py-1 rounded-[8px]" style="background: var(--tds-surface-subtle); color: var(--tds-ink-muted);">버스</span>
-                    </div>
-
-                    <div class="divide-y" style="border-color: var(--tds-divider);">
-                      <!-- Bus Row 1 -->
-                      <div class="py-3 first:pt-1 flex items-center justify-between">
-                        <div class="flex items-center gap-3">
-                          <span class="w-12 text-center py-1 rounded-[8px] text-xs font-extrabold text-white tds-tnum" style="background: #3182F6;">146</span>
-                          <div>
-                            <div class="tds-t7 font-semibold" style="color: var(--tds-ink-secondary);">2정거장 전</div>
-                            <div class="text-xs tds-tnum" style="color: var(--tds-ink-muted);">다음 11분 뒤</div>
-                          </div>
-                        </div>
-                        <div class="text-right">
-                          <div id="bus1-t1" class="tds-t5 tds-tnum font-extrabold" style="color: var(--tds-brand);">3분</div>
-                          <div class="text-xs font-semibold" style="color: var(--tds-green);">여유</div>
-                        </div>
-                      </div>
-
-                      <!-- Bus Row 2 -->
-                      <div class="pt-3 flex items-center justify-between">
-                        <div class="flex items-center gap-3">
-                          <span class="w-12 text-center py-1 rounded-[8px] text-xs font-extrabold text-white tds-tnum" style="background: #F04452;">9404</span>
-                          <div>
-                            <div class="tds-t7 font-semibold" style="color: var(--tds-ink-secondary);">1정거장 전</div>
-                            <div class="text-xs tds-tnum" style="color: var(--tds-ink-muted);">다음 18분 뒤</div>
-                          </div>
-                        </div>
-                        <div class="text-right">
-                          <div id="bus2-t1" class="tds-t5 tds-tnum font-extrabold" style="color: var(--tds-red);">곧 도착</div>
-                          <div class="text-xs font-medium tds-tnum" style="color: var(--tds-ink-muted);">12석 남음</div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                  <!-- Set data-feed to a same-origin URL returning the demoStops JSON shape. -->
+                  <div id="bus-cards" class="space-y-3" data-feed=""></div>
                 </div>
               </section>
 
@@ -1706,9 +1666,141 @@
       renderLightDetail();
     }
 
-    function refreshTransit() {
-      document.getElementById('transit-updated').textContent = '방금 업데이트';
+    // Supply an array of stops with window.setBusArrivals(stops), or set data-feed
+    // to a same-origin JSON endpoint. Only formatted arrival data belongs here, never API keys.
+    const busCards = document.getElementById('bus-cards');
+    const updated = document.getElementById('transit-updated');
+    const demoStops = [{
+      name: '강남역 중앙차로', stopNumber: '22-009', direction: '신논현 방면',
+      routes: [
+        {routeNumber: '146', routeType: 'TRUNK', firstBus: {etaSeconds: 180, stopsRemaining: 2, crowding: 'LOW'}, secondBus: {etaSeconds: 660}},
+        {routeNumber: '9404', routeType: 'EXPRESS', firstBus: {etaSeconds: 45, stopsRemaining: 1, remainingSeats: 12}, secondBus: {etaSeconds: 1080}}
+      ]
+    }];
+    let busSnapshot = demoStops;
+    let busRequest;
+    let feedError = false;
+
+    function busLine(parent, classes, text, color) {
+      const node = document.createElement('div');
+      node.className = classes;
+      if (text != null) node.textContent = text;
+      if (color) node.style.color = 'var(--tds-' + color + ')';
+      parent.append(node);
+      return node;
     }
+
+    function renderBusCards() {
+      const now = Date.now();
+      const cards = document.createDocumentFragment();
+      const demo = busSnapshot === demoStops;
+      let oldest = now;
+      for (const stop of busSnapshot) {
+        const card = busLine(cards, 'tds-card p-4 space-y-3');
+        const header = busLine(card, 'flex items-center justify-between gap-3');
+        const title = busLine(header, 'min-w-0');
+        busLine(title, 'tds-t6 font-bold leading-snug', stop.name);
+        const subtitle = [stop.stopNumber && '정류장 ' + stop.stopNumber, stop.direction].filter(Boolean);
+        busLine(title, 'tds-t7 mt-0.5 tds-tnum', subtitle.join(' · '), 'ink-muted');
+        const badge = busLine(header, 'text-xs font-semibold px-2.5 py-1 rounded-[8px]', '버스', 'ink-muted');
+        badge.style.background = 'var(--tds-surface-subtle)';
+        const rows = busLine(card, 'space-y-3');
+        if (!stop.routes.length) busLine(rows, 'tds-t7', '고정한 노선이 없어요', 'ink-muted');
+        stop.routes.forEach((route, i) => {
+          const row = busLine(rows, 'flex items-center gap-3 ' + (i ? 'pt-3' : 'pt-1'));
+          if (i) row.style.borderTop = '1px solid var(--tds-divider)';
+          const number = busLine(row, 'min-w-[48px] text-center px-2 py-1 rounded-[8px] text-xs font-extrabold text-white tds-tnum', route.routeNumber);
+          const color = route.routeType === 'EXPRESS' ? 'red' : ['BRANCH','TOWN'].includes(route.routeType) ? 'green' : 'brand';
+          number.style.background = 'var(--tds-' + color + ')';
+          const details = busLine(row, 'flex-1 min-w-0');
+          if (route.direction) busLine(details, 'tds-t7', route.direction, 'ink-secondary');
+          const right = busLine(row, 'text-right');
+          const at = demo ? now : route.fetchedAtEpochMs;
+          oldest = Math.min(oldest, at);
+          const age = Math.max(0, Math.floor((now - at) / 1000));
+          const buses = [route.firstBus, route.secondBus].filter(Boolean).map(bus => ({
+            ...bus, seconds: bus.isAtStop ? -age : bus.etaSeconds - age
+          })).filter(bus => bus.seconds >= -30 && age <= 330);
+          const [first, second] = buses;
+          const status = {SERVICE_ENDED:'운행 종료', WAITING_AT_TERMINUS:'출발 대기', NO_ARRIVAL_INFO:'도착 정보 없음'}[route.serviceStatus];
+          if (route.lastError || feedError || status || !first) {
+            busLine(right, 'tds-t7', route.lastError || feedError ? '조회 실패' : status || '도착 정보 없음', 'ink-muted');
+            return;
+          }
+          if (first.stopsRemaining > 0) busLine(details, 'tds-t7 font-semibold', first.stopsRemaining + '정거장 전', 'ink-secondary');
+          if (second) busLine(details, 'text-xs tds-tnum', second.seconds <= 60 ? '다음 버스도 곧 도착' : '다음 ' + Math.ceil(second.seconds / 60) + '분 뒤', 'ink-muted');
+          const soon = first.seconds <= 60;
+          busLine(right, 'tds-t5 tds-tnum font-extrabold', soon ? '곧 도착' : Math.ceil(first.seconds / 60) + '분', soon ? 'red' : 'brand');
+          if (Number.isInteger(first.remainingSeats) && first.remainingSeats >= 0) {
+            busLine(right, 'text-xs tds-tnum', first.remainingSeats ? first.remainingSeats + '석 남음' : '만석', first.remainingSeats ? 'ink-muted' : 'red');
+          } else {
+            const level = {LOW:['여유','green'], NORMAL:['보통','ink-muted'], CROWDED:['혼잡','red'], VERY_CROWDED:['매우 혼잡','red']}[first.crowding];
+            if (Array.isArray(level)) busLine(right, 'text-xs font-semibold', ...level);
+          }
+        });
+      }
+      if (!busSnapshot.length) busLine(cards, 'tds-card p-4 tds-t7', feedError ? '조회 실패' : '고정한 노선이 없어요', 'ink-muted');
+      busCards.replaceChildren(cards);
+      const age = Math.floor((now - oldest) / 1000);
+      updated.textContent = busRequest ? '조회 중' : feedError ? '다시 시도' : demo ? '예시 데이터' :
+        (age < 60 ? age + '초' : Math.floor(age / 60) + '분') + ' 전 업데이트';
+    }
+
+    window.setBusArrivals = function(stops) {
+      const received = Date.now();
+      const snapshot = stops.map(stop => ({
+        ...stop, routes: stop.routes.map(route => {
+          const fetchedAtEpochMs = route.fetchedAtEpochMs ?? stop.fetchedAtEpochMs ?? received;
+          if (!stop.name || route.routeNumber == null || !Number.isFinite(fetchedAtEpochMs) ||
+              [route.firstBus, route.secondBus].some(bus => bus != null && (!Number.isFinite(bus.etaSeconds) || bus.etaSeconds < 0))) {
+            throw new TypeError('Invalid bus snapshot');
+          }
+          return {...route, fetchedAtEpochMs};
+        })
+      }));
+      busRequest?.abort();
+      busRequest = null;
+      feedError = false;
+      busSnapshot = snapshot;
+      renderBusCards();
+    };
+
+    async function refreshTransit() {
+      busRequest?.abort();
+      const feed = busCards.dataset.feed;
+      if (!feed) {
+        window.dispatchEvent(new Event('bus-arrivals-refresh'));
+        renderBusCards();
+        return;
+      }
+      const request = new AbortController();
+      busRequest = request;
+      if (busSnapshot === demoStops) busSnapshot = [];
+      renderBusCards();
+      const timer = setTimeout(() => request.abort(), 15000);
+      try {
+        const response = await fetch(feed, {mode: 'same-origin', cache: 'no-store', signal: request.signal});
+        if (!response.ok) throw new Error('Bus feed unavailable');
+        const stops = await response.json();
+        if (request === busRequest) window.setBusArrivals(stops);
+      } catch {
+        if (request !== busRequest) return;
+        busRequest = null;
+        feedError = true;
+        renderBusCards();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    if (busCards.dataset.feed) refreshTransit();
+    else renderBusCards();
+    setInterval(() => {
+      if (!document.hidden && state.tab === 'home' && busSnapshot !== demoStops) renderBusCards();
+    }, 1000);
+    setInterval(() => {
+      if (busCards.dataset.feed && !document.hidden && state.tab === 'home') refreshTransit();
+    }, 180000);
 
     function closeAllOverlays() {
       closeLightDetail();

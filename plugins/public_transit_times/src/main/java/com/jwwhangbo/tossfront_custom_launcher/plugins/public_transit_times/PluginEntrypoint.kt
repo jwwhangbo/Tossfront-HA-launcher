@@ -13,10 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,11 +35,9 @@ import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButton
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButtonVariant
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsCard
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsEmoji
-import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsIconAsset
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsIconContainer
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsPluginScaffold
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsSectionHeader
-import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsTextField
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TossFrontScreenPreview
 import com.jwwhangbo.tossfront_custom_launcher.ui.theme.TdsTheme
 import com.jwwhangbo.tossfront_custom_launcher.core.log.w
@@ -49,11 +45,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * Minimal drop-in skeleton plugin validating the end-to-end plugin system:
- * compile-time discovery, @StringRes descriptors/settings, SecretText, isHomeInteractive polling,
- * HomeSection rendering, and a 2-step plugin-owned FullScreenContent stack with TdsPluginScaffold.
- */
 class PluginEntrypoint internal constructor(private val initialKey: String) : LauncherPlugin {
     constructor() : this(BuildConfig.TRANSIT_API_KEY)
 
@@ -127,9 +118,26 @@ class PluginEntrypoint internal constructor(private val initialKey: String) : La
             defaultValue = DEFAULT_REFRESH_INTERVAL_SEC,
         ),
         PluginSettingItem.SectionHeader(id = "history", titleRes = R.string.public_transit_times_section_history),
-        PluginSettingItem.Toggle(key = KEY_BACKGROUND_ENABLED, titleRes = R.string.public_transit_times_setting_background, defaultValue = true),
-        PluginSettingItem.Time(key = KEY_ACTIVE_START, titleRes = R.string.public_transit_times_setting_start, defaultValue = "06:00", is24Hour = true),
-        PluginSettingItem.Time(key = KEY_ACTIVE_END, titleRes = R.string.public_transit_times_setting_end, defaultValue = "23:00", is24Hour = true),
+        PluginSettingItem.Toggle(
+            key = KEY_BACKGROUND_ENABLED,
+            titleRes = R.string.public_transit_times_setting_background,
+            subtitleRes = R.string.public_transit_times_background_hint,
+            defaultValue = true,
+        ),
+        PluginSettingItem.Time(
+            key = KEY_ACTIVE_START,
+            titleRes = R.string.public_transit_times_setting_start,
+            subtitleRes = R.string.public_transit_times_start_hint,
+            defaultValue = "06:00",
+            is24Hour = true,
+        ),
+        PluginSettingItem.Time(
+            key = KEY_ACTIVE_END,
+            titleRes = R.string.public_transit_times_setting_end,
+            subtitleRes = R.string.public_transit_times_end_hint,
+            defaultValue = "23:00",
+            is24Hour = true,
+        ),
         PluginSettingItem.SectionHeader(id = "stops", titleRes = R.string.public_transit_times_section_stops),
         PluginSettingItem.NavigationRow(
             id = "manage_stops",
@@ -146,10 +154,20 @@ class PluginEntrypoint internal constructor(private val initialKey: String) : La
             context?.secretStore?.hasSecretFlow(KEY_API_KEY)
         }?.collectAsState(initial = false) ?: remember { mutableStateOf(false) }
 
-        val refreshInterval by remember(context) {
-            context?.settingsValues?.stringFlow(KEY_REFRESH_INTERVAL_SEC, DEFAULT_REFRESH_INTERVAL_SEC)
-        }?.collectAsState(initial = DEFAULT_REFRESH_INTERVAL_SEC)
-            ?: remember { mutableStateOf(DEFAULT_REFRESH_INTERVAL_SEC) }
+        val engine = busService
+        if (hasApiKey && engine != null && context != null) {
+            val pins by engine.pinnedRoutes.collectAsState()
+            if (pins.isNotEmpty()) {
+                BusArrivalsSection(
+                    service = engine,
+                    pins = pins,
+                    interactive = context.isHomeInteractive,
+                    onManage = { uiContext.openFullScreen(DEST_STOPS) },
+                    onSettings = uiContext.openPluginSettings,
+                )
+                return
+            }
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(TdsTheme.spacing.s3)) {
             TdsSectionHeader(
@@ -193,10 +211,7 @@ class PluginEntrypoint internal constructor(private val initialKey: String) : La
                         )
                         Text(
                             text = if (hasApiKey) {
-                                stringResource(
-                                    R.string.public_transit_times_home_ready_subtitle,
-                                    parseRefreshInterval(refreshInterval) / 60,
-                                )
+                                stringResource(R.string.public_transit_times_home_ready_subtitle)
                             } else {
                                 stringResource(R.string.public_transit_times_home_empty_subtitle)
                             },
@@ -235,103 +250,27 @@ class PluginEntrypoint internal constructor(private val initialKey: String) : La
         uiContext: PluginUiContext,
         onExit: () -> Unit,
     ) {
-        val startRoute = initialDestination.ifBlank { DEST_STOPS }
-        val backStack = remember(startRoute) { mutableStateListOf(startRoute) }
-
-        fun popOrExit() {
-            if (backStack.size > 1) {
-                backStack.removeAt(backStack.lastIndex)
-            } else {
-                onExit()
-            }
+        val host = hostContext
+        val engine = service
+        if (host == null || engine == null) {
+            TdsPluginScaffold(
+                title = stringResource(R.string.public_transit_times_stops_title),
+                onBackClick = onExit,
+                applySystemBarPadding = uiContext.applySystemBarPadding,
+            ) {}
+            return
         }
-
-        when (backStack.lastOrNull()) {
-            DEST_ADD_STOP -> {
-                var query by remember { mutableStateOf("") }
-                TdsPluginScaffold(
-                    title = stringResource(R.string.public_transit_times_add_stop_title),
-                    subtitle = stringResource(R.string.public_transit_times_add_stop_subtitle),
-                    onBackClick = ::popOrExit,
-                    applySystemBarPadding = uiContext.applySystemBarPadding,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = TdsTheme.spacing.screenHorizontal),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        TdsTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = stringResource(R.string.public_transit_times_add_stop_placeholder),
-                            leadingIcon = TdsIconAsset.Search,
-                            containerColor = TdsTheme.colors.surface,
-                            showBorder = false,
-                        )
-                        TdsCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(20.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.public_transit_times_add_stop_description),
-                                style = TdsTheme.typography.t7,
-                                color = TdsTheme.colors.inkMuted,
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            TdsButton(
-                                text = stringResource(R.string.public_transit_times_add_stop_back_cta),
-                                onClick = ::popOrExit,
-                                variant = TdsButtonVariant.Weak,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
-
-            else -> {
-                TdsPluginScaffold(
-                    title = stringResource(R.string.public_transit_times_stops_title),
-                    subtitle = stringResource(R.string.public_transit_times_stops_subtitle),
-                    onBackClick = ::popOrExit,
-                    applySystemBarPadding = uiContext.applySystemBarPadding,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = TdsTheme.spacing.screenHorizontal),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        TdsCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(20.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.public_transit_times_stops_empty_title),
-                                style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.Bold),
-                                color = TdsTheme.colors.inkPrimary,
-                            )
-                            Text(
-                                text = stringResource(R.string.public_transit_times_stops_empty_subtitle),
-                                style = TdsTheme.typography.t7,
-                                color = TdsTheme.colors.inkMuted,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            TdsButton(
-                                text = stringResource(R.string.public_transit_times_stops_add_cta),
-                                onClick = { backStack.add(DEST_ADD_STOP) },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        BusStopSettings(
+            service = engine,
+            host = host,
+            uiContext = uiContext,
+            startAdding = initialDestination == DEST_ADD_STOP,
+            onExit = onExit,
+        )
     }
 
     companion object {
+        private const val TAG = "PublicTransitTimes"
         const val PLUGIN_ID = "public_transit_times"
         const val KEY_API_KEY = "transit_api_key"
         const val KEY_REFRESH_INTERVAL_SEC = "refresh_interval_sec"
@@ -341,7 +280,6 @@ class PluginEntrypoint internal constructor(private val initialKey: String) : La
         const val DEFAULT_REFRESH_INTERVAL_SEC = "180"
         const val DEST_STOPS = "stops"
         const val DEST_ADD_STOP = "add_stop"
-        private const val TAG = "PublicTransitTimes"
     }
 }
 

@@ -22,6 +22,8 @@ internal class DefaultBusArrivalService(
     private val tago: TagoProvider = TagoProvider(BusTransport(host, clock)),
 ) : BusArrivalService {
     private val pins = PinnedRoutes(stores.pins, clock)
+    // Settings stay accessible even when the host stops the polling scope.
+    internal val savedPins = pins.routes
     private val history = ArrivalHistory(stores.history, clock)
     private val tracker = ArrivalTracker()
     private val quota = ProviderQuota(clock, host.logger)
@@ -82,6 +84,7 @@ internal class DefaultBusArrivalService(
 
     private fun dispatched(stop: StopKey, revision: Long) {
         val current = _pinnedRoutes.value.filter { it.key.regionKey == stop.regionKey && it.key.stopId == stop.stopId }
+        requestPins.keys.removeAll { it.first == stop }
         requestPins[stop to revision] = current.associate { it.key to (pinGenerations[it.key] ?: 0L) }
         _liveArrivals.value = _liveArrivals.value.toMutableMap().also { map -> current.forEach { pin ->
             map[pin.key] = (map[pin.key] ?: PinnedArrivalState()).copy(isRefreshing = true)

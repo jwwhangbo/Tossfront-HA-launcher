@@ -77,4 +77,27 @@ class PollingCoordinatorTest {
         }
     }
 
+
+    @Test fun newRouteAtFreshStopGetsAnImmediateSnapshotButReorderingDoesNotPoll() = runTest {
+        BusTestFixture(this).use { f ->
+            f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+            val provider = FakeProvider()
+            val coordinator = PollingCoordinator(
+                f.host, f.clock, mapOf("TOPIS" to provider), ProviderQuota(f.clock, f.host.logger),
+                backgroundScope, {}, {}, { _, _ -> },
+            )
+            coordinator.start()
+            coordinator.pinsChanged(listOf(pin))
+            runCurrent()
+            assertEquals(1, provider.calls)
+            val second = pin.copy(key = pin.key.copy(routeId = "R2"), route = pin.route.copy(routeId = "R2"))
+            coordinator.pinsChanged(listOf(pin, second))
+            runCurrent()
+            assertEquals(2, provider.calls)
+            coordinator.pinsChanged(listOf(second, pin))
+            runCurrent()
+            assertEquals(2, provider.calls)
+            coordinator.stop()
+        }
+    }
 }

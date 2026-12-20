@@ -44,7 +44,6 @@ internal class PollingCoordinator(
     private var pins = emptyList<PinnedBusRoute>()
     private var interactive = host.isHomeInteractive.value
     private var stopped = false
-    private var previousEligible = false
     fun start() { scope.launch { loop() } }
     fun pinsChanged(value: List<PinnedBusRoute>) { events.trySend(Event.Pins(value)) }
     fun interactionChanged(value: Boolean) { events.trySend(Event.Interactive(value)) }
@@ -87,10 +86,22 @@ internal class PollingCoordinator(
             if (event != null) when (event) {
                 is Event.Pins -> {
                     val old = currentStops().toSet()
+                    val previousKeys = pins.mapTo(mutableSetOf()) { it.key }
                     pins = event.routes
                     val current = currentStops().toSet()
                     (old - current).forEach { stop -> jobs.remove(stop)?.cancel(); revisions[stop] = (revisions[stop] ?: 0) + 1; deadlines.remove(stop); lastAttempt.remove(stop); fetched.remove(stop); near.remove(stop) }
-                    (current - old).forEach { deadlines[it] = clock.millis() }
+                    // A stop can be fresh while a newly pinned route has no prediction yet.
+                    // Don't let the old request (which captured different pins) fulfill it.
+                    pins.filterNot { it.key in previousKeys }
+                        .map { StopKey(it.key.regionKey, it.key.stopId) }
+                        .distinct()
+                        .forEach { stop ->
+                            jobs.remove(stop)?.cancel()
+                            revisions[stop] = (revisions[stop] ?: 0) + 1
+                            lastAttempt.remove(stop)
+                            fetched.remove(stop)
+                            deadlines[stop] = clock.millis()
+                        }
                 }
                 is Event.Interactive -> {
                     val was = interactive; interactive = event.value
@@ -102,14 +113,7 @@ internal class PollingCoordinator(
                 Event.Settings -> currentStops().forEach { stop ->
                     deadlines[stop] = lastAttempt[stop]?.plus(interval(stop)) ?: clock.millis()
                 }
-                Event.Manual -> {
-                    val activeNow = eligible()
-            if (activeNow && !previousEligible) currentStops().forEach { stop ->
-                if (lastAttempt[stop] == null) deadlines[stop] = clock.millis()
-            }
-            previousEligible = activeNow
-            if (activeNow) currentStops().forEach { stop -> dispatch(stop, manual = true) }
-                }
+                Event.Manual -> currentStops().forEach { dispatch(it, manual = true) }
                 is Event.Done -> {
                     val outcome = event.outcome
                     if (revisions[outcome.stop] == outcome.revision && !stopped) {
@@ -122,12 +126,7 @@ internal class PollingCoordinator(
                     }
                 }
             }
-            val activeNow = eligible()
-            if (activeNow && !previousEligible) currentStops().forEach { stop ->
-                if (lastAttempt[stop] == null) deadlines[stop] = clock.millis()
-            }
-            previousEligible = activeNow
-            if (activeNow) currentStops().forEach { stop ->
+            if (!stopped && eligible()) currentStops().forEach { stop ->
                 if ((deadlines[stop] ?: Long.MAX_VALUE) <= clock.millis() && jobs[stop] == null) dispatch(stop, manual = false)
             }
         }
@@ -151,7 +150,7 @@ internal class PollingCoordinator(
             catch (cancel: CancellationException) { throw cancel }
             catch (error: BusApiException) { Result.failure(error) }
             catch (_: Exception) { Result.failure(BusApiException(BusApiError.NetworkError("Request failed"))) }
-            events.send(Event.Done(PollOutcome(stop, revision, keyVersion, result, clock.millis())))
+            events.trySend(Event.Done(PollOutcome(stop, revision, keyVersion, result, clock.millis())))
         }
     }
 }
