@@ -44,7 +44,10 @@ internal class TagoProvider(private val transport: BusTransport) : BusProvider {
                 ApproachingBus(eta, row.number("arrprevstationcnt"), null, null, null, null,
                     row.text("vehicletp") == "저상버스", false, null, row.number("arrprevstationcnt") == 0)
             }.sortedBy { it.etaSeconds }
-            BusArrivalRow(routeId, null, RouteServiceStatus.RUNNING, null, buses.firstOrNull(), buses.getOrNull(1))
+            val type = group.firstNotNullOfOrNull { row ->
+                category(row.text("routetp")).takeUnless { it == BusRouteType.OTHER }
+            }
+            BusArrivalRow(routeId, null, RouteServiceStatus.RUNNING, null, buses.firstOrNull(), buses.getOrNull(1), type)
         }
     }
 }

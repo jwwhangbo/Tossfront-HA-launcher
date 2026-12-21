@@ -30,7 +30,10 @@ data class BusStop(
     val internalStationId: String? = null,
 )
 
-enum class BusRouteType { TRUNK, BRANCH, EXPRESS, TOWN, AIRPORT, NIGHT, REGULAR, OTHER }
+enum class BusRouteType {
+    TRUNK, BRANCH, EXPRESS, TOWN, AIRPORT, NIGHT, REGULAR, SEATED, INTERCITY,
+    CIRCULAR, INCHEON, GYEONGGI, TOUR, AUTONOMOUS, COMPANION, HANGANG, OTHER,
+}
 
 @Serializable
 data class BusRoute(

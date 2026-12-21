@@ -42,6 +42,24 @@ class BusArrivalServiceTest {
             service.stop()
         }
     }
+    @Test fun arrivalTypesUpgradeExistingPinsWithoutRepollingOrReordering() = runTest {
+        BusTestFixture(this).use { f ->
+            f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+            val provider = FakeProvider()
+            provider.rows = listOf(provider.rows.single().copy(routeType = BusRouteType.EXPRESS))
+            val service = DefaultBusArrivalService(f.host, TransitStores(f.host), f.clock, gbis = provider)
+            val place = stop.copy(region = TransitRegion.Gyeonggi)
+            val first = service.pinRoute(place, route.copy(routeId = "R2"))
+            val second = service.pinRoute(place, route.copy(routeType = BusRouteType.OTHER))
+            service.start(backgroundScope)
+            runCurrent()
+            val updated = second.copy(route = second.route.copy(routeType = BusRouteType.EXPRESS))
+            assertEquals(listOf(first, updated), service.pinnedRoutes.value)
+            assertEquals(1, provider.calls)
+            service.stop()
+        }
+    }
+
     @Test fun stoppedRunCannotPublishHeldResponse() = runTest {
         BusTestFixture(this).use { f ->
             f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")

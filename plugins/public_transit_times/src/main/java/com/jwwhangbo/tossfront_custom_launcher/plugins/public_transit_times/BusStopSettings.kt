@@ -1,5 +1,7 @@
 package com.jwwhangbo.tossfront_custom_launcher.plugins.public_transit_times
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -124,6 +126,7 @@ internal fun BusStopSettings(
                             val pinned = key in keys
                             TdsListRow(
                                 title = route.routeNumber,
+                                leading = { Box(Modifier.size(12.dp).background(route.routeType.badgeColor(stop.region), CircleShape)) },
                                 subtitle = route.details(),
                                 enabled = !state.saving,
                                 trailing = {
@@ -215,10 +218,7 @@ private fun PinnedList(
                 TdsListRow(
                     title = pin.stop.name,
                     subtitle = listOfNotNull(pin.stop.details(), pin.route.details()).joinToString(" · "),
-                    leading = {
-                        Text(pin.route.routeNumber, style = TdsTheme.typography.t6,
-                            color = TdsTheme.colors.brand, modifier = Modifier.widthIn(max = 110.dp))
-                    },
+                    leading = { RouteBadge(pin) },
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     for (delta in listOf(-1, 1)) {

@@ -116,12 +116,15 @@ internal class DefaultBusArrivalService(
             return
         }
         val rows = outcome.result.getOrThrow()
+        val changedTypes = mutableMapOf<PinnedKey, BusRouteType>()
         val records = mutableMapOf<PinnedKey, List<ArrivalRecord>>()
         val next = _liveArrivals.value.toMutableMap()
         current.forEach { pin ->
             val sameRoute = rows.filter { it.routeId == pin.route.routeId }
             val row = sameRoute.firstOrNull { it.stopSequence != null && it.stopSequence == pin.route.stopSequence }
                 ?: sameRoute.firstOrNull { it.stopSequence == null || pin.route.stopSequence == null }
+            val type = row?.routeType
+            if (type != null && type != pin.route.routeType) changedTypes[pin.key] = type
             val arrival = LiveBusArrival(pin.key, row?.serviceStatus ?: RouteServiceStatus.NO_ARRIVAL_INFO, row?.firstBus, row?.secondBus, row?.statusMessage, outcome.fetchedAt)
             next[pin.key] = PinnedArrivalState(latestArrival = arrival)
             records[pin.key] = tracker.accept(arrival)
@@ -129,6 +132,11 @@ internal class DefaultBusArrivalService(
         if (run != runVersion) return
         _liveArrivals.value = next
         val activeScope = scope ?: return
+        if (changedTypes.isNotEmpty()) activeScope.launch {
+            try { pins.updateTypes(changedTypes) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { host.logger.w("BusPins", "Route type update failed") }
+        }
         if (records.values.any { it.isNotEmpty() }) activeScope.launch {
             try { history.appendBatch(records) { run == runVersion } }
             catch (cancel: CancellationException) { throw cancel }

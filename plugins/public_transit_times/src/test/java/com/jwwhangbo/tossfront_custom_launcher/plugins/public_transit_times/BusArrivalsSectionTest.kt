@@ -1,5 +1,6 @@
 package com.jwwhangbo.tossfront_custom_launcher.plugins.public_transit_times
 
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -16,6 +17,14 @@ class BusArrivalsSectionTest {
     private val route = BusRoute("0007", "9404", BusRouteType.EXPRESS)
     private val key = PinnedKey.of(stop, route)
     private fun bus(eta: Int) = ApproachingBus(eta, 2, 12, null, null, null, false, false, null, false)
+
+    @Test fun badgesFollowProviderColors() {
+        assertEquals(Color(0xFF9DEC6F), BusRouteType.TOWN.badgeColor(TransitRegion.Seoul))
+        assertEquals(Color(0xFFEFE600), BusRouteType.TOWN.badgeColor(TransitRegion.Gyeonggi))
+        assertEquals(Color(0xFFDBBB3B), BusRouteType.CIRCULAR.badgeColor(TransitRegion.Seoul))
+        assertEquals(Color(0xFF0000FF), BusRouteType.SEATED.badgeColor(TransitRegion.Gyeonggi))
+        assertEquals(Color(0xFF4569CF), category("간선").badgeColor(TransitRegion.TagoCity("26", "부산")))
+    }
 
     @Test fun groupsPreserveVisitOrderAndSeparateRegionsWithTheSameStopId() {
         fun pin(place: BusStop, sequence: Int): PinnedBusRoute {

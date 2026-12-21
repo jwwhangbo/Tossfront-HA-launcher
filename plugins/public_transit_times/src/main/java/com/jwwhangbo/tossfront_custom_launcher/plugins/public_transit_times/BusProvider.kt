@@ -13,6 +13,7 @@ internal data class BusArrivalRow(
     val statusMessage: String?,
     val firstBus: ApproachingBus?,
     val secondBus: ApproachingBus?,
+    val routeType: BusRouteType? = null,
 )
 
 internal interface BusProvider {
@@ -34,14 +35,17 @@ internal fun malformed(): BusApiException = BusApiException(BusApiError.Provider
 internal fun JsonElement?.requiredText(name: String): String = text(name) ?: throw malformed()
 internal fun vehicleId(value: String?): String? = value?.takeUnless { it == "0" || it.isBlank() }
 
-internal fun category(label: String?): BusRouteType = when (label) {
-    "간선버스" -> BusRouteType.TRUNK
-    "지선버스" -> BusRouteType.BRANCH
-    "급행버스", "광역버스" -> BusRouteType.EXPRESS
-    "마을버스" -> BusRouteType.TOWN
-    "공항버스" -> BusRouteType.AIRPORT
-    "심야버스" -> BusRouteType.NIGHT
-    "일반버스", "좌석버스" -> BusRouteType.REGULAR
+internal fun category(label: String?): BusRouteType = when (label?.trim()?.removeSuffix("버스")) {
+    "간선" -> BusRouteType.TRUNK
+    "지선" -> BusRouteType.BRANCH
+    "급행", "광역", "광역급행", "직행좌석", "직행좌석형시내", "직행좌석형농어촌" -> BusRouteType.EXPRESS
+    "마을" -> BusRouteType.TOWN
+    "공항", "리무진공항", "좌석형공항", "일반형공항" -> BusRouteType.AIRPORT
+    "심야" -> BusRouteType.NIGHT
+    "일반", "시내", "농어촌", "일반형시내", "일반형농어촌", "따복형시내" -> BusRouteType.REGULAR
+    "좌석", "좌석형시내", "좌석형농어촌" -> BusRouteType.SEATED
+    "시외", "고속형시외", "좌석형시외", "일반형시외" -> BusRouteType.INTERCITY
+    "순환" -> BusRouteType.CIRCULAR
     else -> BusRouteType.OTHER
 }
 internal fun crowding(level: Int?, base: Int): BusCrowding? = when (level) {

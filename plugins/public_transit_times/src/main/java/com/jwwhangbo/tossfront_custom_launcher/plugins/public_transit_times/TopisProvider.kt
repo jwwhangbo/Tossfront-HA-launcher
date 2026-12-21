@@ -25,14 +25,27 @@ internal class TopisProvider(private val transport: BusTransport) : BusProvider 
         result += request("getStationByName", "stSrch", query).mapNotNull(::stop)
         return result.distinctBy { it.stopId }
     }
+    private fun routeType(row: JsonObject): BusRouteType? = when (row.number("routeType")) {
+        1 -> BusRouteType.AIRPORT
+        2 -> BusRouteType.TOWN
+        3 -> BusRouteType.TRUNK
+        4 -> BusRouteType.BRANCH
+        5 -> BusRouteType.CIRCULAR
+        6 -> BusRouteType.EXPRESS
+        7 -> BusRouteType.INCHEON
+        8 -> BusRouteType.GYEONGGI
+        10 -> BusRouteType.TOUR
+        11 -> BusRouteType.AUTONOMOUS
+        13 -> BusRouteType.COMPANION
+        14 -> BusRouteType.HANGANG
+        15 -> BusRouteType.NIGHT
+        else -> null
+    }
+
     private fun route(row: JsonObject) = BusRoute(
         routeId = row.requiredText("busRouteId"),
         routeNumber = row.requiredText("rtNm"),
-        routeType = when (row.text("routeType")) {
-            "1" -> BusRouteType.AIRPORT; "2" -> BusRouteType.TOWN; "3" -> BusRouteType.TRUNK
-            "4" -> BusRouteType.BRANCH; "6" -> BusRouteType.EXPRESS; "15" -> BusRouteType.NIGHT
-            else -> BusRouteType.OTHER
-        },
+        routeType = routeType(row) ?: BusRouteType.OTHER,
         direction = row.text("adirection"), stopSequence = row.number("staOrd"),
     )
     override suspend fun routesAtStop(stop: BusStop): List<BusRoute> = request("getStationByUid", "arsId", stop.stopId).map(::route)
@@ -47,7 +60,7 @@ internal class TopisProvider(private val transport: BusTransport) : BusProvider 
         val second = if (status == RouteServiceStatus.RUNNING) bus(row, 2) else null
         BusArrivalRow(row.requiredText("busRouteId"), row.number("staOrd"),
             if (status == RouteServiceStatus.RUNNING && first == null && second == null) RouteServiceStatus.NO_ARRIVAL_INFO else status,
-            message, first, second)
+            message, first, second, routeType(row))
     }
     private fun bus(row: JsonObject, slot: Int): ApproachingBus? {
         val message = row.text("arrmsg$slot")

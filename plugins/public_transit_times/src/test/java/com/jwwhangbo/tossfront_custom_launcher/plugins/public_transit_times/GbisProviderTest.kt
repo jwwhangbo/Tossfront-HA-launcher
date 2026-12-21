@@ -44,6 +44,28 @@ class GbisProviderTest {
         }
     }
 
+    @Test fun routeLookupUsesGbisCodesBeforeNames() = runTest {
+        BusTestFixture(this).use { f ->
+            f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+            val codes = listOf(11, 12, 13, 14, 15, 16, 21, 22, 23, 30, 41, 42, 43, 51, 52, 53, 99)
+            val routes = codes.joinToString { code ->
+                """{"routeId":"$code","routeName":"A","routeTypeCd":"$code","routeTypeName":"간선버스"}"""
+            }
+            f.server.enqueue(MockResponse().setBody("""
+                {"response":{"msgHeader":{"resultCode":0},"msgBody":{"busRouteList":[$routes]}}}
+            """.trimIndent()))
+            val stop = BusStop(TransitRegion.Gyeonggi, "001", null, "수원역")
+            val types = GbisProvider(BusTransport(f.host)).routesAtStop(stop).map { it.routeType }
+            assertEquals(listOf(
+                BusRouteType.EXPRESS, BusRouteType.SEATED, BusRouteType.REGULAR,
+                BusRouteType.EXPRESS, BusRouteType.REGULAR, BusRouteType.EXPRESS,
+                BusRouteType.EXPRESS, BusRouteType.SEATED, BusRouteType.REGULAR, BusRouteType.TOWN,
+                BusRouteType.INTERCITY, BusRouteType.INTERCITY, BusRouteType.INTERCITY,
+                BusRouteType.AIRPORT, BusRouteType.AIRPORT, BusRouteType.AIRPORT, BusRouteType.TRUNK,
+            ), types)
+        }
+    }
+
     @Test fun listShapesAndMalformedStop() = runTest {
         BusTestFixture(this).use { f ->
             f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
@@ -101,10 +123,12 @@ class GbisProviderTest {
             }
             f.server.enqueue(MockResponse().setBody(body("busArrivalList", "null")))
             assertTrue(p.arrivalsAtStop(stop).isEmpty())
-            val arrivals = """[{"routeId":"A","predictTimeSec1":61,"remainSeatCnt1":15,"crowded1":4},{"routeId":"B","predictTime1":2}]"""
+            val arrivals = """[{"routeId":"A","routeTypeCd":11,"predictTimeSec1":61,"remainSeatCnt1":15,"crowded1":4},{"routeId":"B","predictTime1":2}]"""
             f.server.enqueue(MockResponse().setBody(body("busArrivalList", arrivals)))
             val rows = p.arrivalsAtStop(stop)
             assertEquals(2, rows.size)
+            assertEquals(BusRouteType.EXPRESS, rows[0].routeType)
+            assertNull(rows[1].routeType)
             assertEquals(15, rows[0].firstBus!!.remainingSeats)
             assertEquals(BusCrowding.VERY_CROWDED, rows[0].firstBus!!.crowding)
             repeat(2) {

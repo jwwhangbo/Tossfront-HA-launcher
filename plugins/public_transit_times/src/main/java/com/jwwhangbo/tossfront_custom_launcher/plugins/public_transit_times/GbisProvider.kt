@@ -20,9 +20,19 @@ internal class GbisProvider(private val transport: BusTransport) : BusProvider {
             BusStop(TransitRegion.Gyeonggi, row.requiredText("stationId"), row.text("mobileNo")?.trim()?.ifBlank { null },
                 row.requiredText("stationName"), row.text("regionName"))
         }
+    private fun routeType(row: JsonObject): BusRouteType? = when (row.number("routeTypeCd")) {
+        11, 14, 16, 21 -> BusRouteType.EXPRESS
+        12, 22 -> BusRouteType.SEATED
+        13, 15, 23 -> BusRouteType.REGULAR
+        30 -> BusRouteType.TOWN
+        41, 42, 43 -> BusRouteType.INTERCITY
+        51, 52, 53 -> BusRouteType.AIRPORT
+        else -> null
+    }
+
     override suspend fun routesAtStop(stop: BusStop): List<BusRoute> =
         request(stationBase, "getBusStationViaRouteListv2", "stationId", stop.stopId, "busRouteList").map { row ->
-            BusRoute(row.requiredText("routeId"), row.requiredText("routeName"), category(row.text("routeTypeName")),
+            BusRoute(row.requiredText("routeId"), row.requiredText("routeName"), routeType(row) ?: category(row.text("routeTypeName")),
                 row.text("routeDestName"), row.number("staOrder"))
         }
     override suspend fun arrivalsAtStop(stop: BusStop): List<BusArrivalRow> =
@@ -31,7 +41,7 @@ internal class GbisProvider(private val transport: BusTransport) : BusProvider {
             val second = bus(row, 2)
             BusArrivalRow(row.requiredText("routeId"), row.number("staOrder"),
                 if (first == null && second == null) RouteServiceStatus.NO_ARRIVAL_INFO else RouteServiceStatus.RUNNING,
-                null, first, second)
+                null, first, second, routeType(row))
         }
     private fun bus(row: JsonObject, slot: Int): ApproachingBus? {
         val rawSeconds = row.text("predictTimeSec$slot")

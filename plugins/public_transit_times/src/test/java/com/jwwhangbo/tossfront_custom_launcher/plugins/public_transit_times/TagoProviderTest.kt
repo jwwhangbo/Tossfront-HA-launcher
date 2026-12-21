@@ -13,10 +13,12 @@ class TagoProviderTest {
         BusTestFixture(this).use { f ->
             f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
             val p = TagoProvider(BusTransport(f.host))
-            val rows = listOf("A" to 330, "B" to 20, "A" to 60, "A" to 120).joinToString(",") { (id, eta) -> """{"routeid":"$id","arrtime":$eta}""" }
+            val rows = listOf("A" to 330, "B" to 20, "A" to 60, "A" to 120).joinToString(",") { (id, eta) -> """{"routeid":"$id","arrtime":$eta,"routetp":"${if (eta == 60) "좌석버스" else "미분류"}"}""" }
             f.server.enqueue(MockResponse().setBody(response("""{"item":[$rows]}""", 4)))
             val result = p.arrivalsAtStop(stop).associateBy { it.routeId }
             assertEquals(listOf(60,120), listOf(result.getValue("A").firstBus!!.etaSeconds, result.getValue("A").secondBus!!.etaSeconds))
+            assertEquals(BusRouteType.SEATED, result.getValue("A").routeType)
+            assertNull(result.getValue("B").routeType)
             assertEquals(20, result.getValue("B").firstBus!!.etaSeconds)
             assertNull(result.getValue("B").secondBus)
             val request = f.server.takeRequest().requestUrl!!

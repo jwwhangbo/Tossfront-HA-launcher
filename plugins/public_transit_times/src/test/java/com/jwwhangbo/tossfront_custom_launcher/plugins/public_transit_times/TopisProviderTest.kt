@@ -10,7 +10,7 @@ class TopisProviderTest {
         BusTestFixture(this).use { f ->
             f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
             val p = TopisProvider(BusTransport(f.host))
-            val row = """{"arsId":"01234","stNm":"강남역","busRouteId":"0007","rtNm":"472","staOrd":"4"}"""
+            val row = """{"arsId":"01234","stNm":"강남역","busRouteId":"0007","rtNm":"472","routeType":3,"staOrd":"4"}"""
             val loop = """{"arsId":"01234","stNm":"강남역","busRouteId":"0007","rtNm":"472","staOrd":"17"}"""
             fun envelope(body: String) = """{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":$body}}"""
             f.server.enqueue(MockResponse().setBody(envelope("[$row]")))
@@ -21,7 +21,9 @@ class TopisProviderTest {
             assertTrue(f.server.takeRequest().path!!.contains("getStationByUid"))
             assertTrue(f.server.takeRequest().path!!.contains("getStationByName"))
             f.server.enqueue(MockResponse().setBody(envelope("[$row,$loop]")))
-            assertEquals(listOf(4, 17), p.routesAtStop(stops.single()).map { it.stopSequence })
+            val routes = p.routesAtStop(stops.single())
+            assertEquals(listOf(4, 17), routes.map { it.stopSequence })
+            assertEquals(listOf(BusRouteType.TRUNK, BusRouteType.OTHER), routes.map { it.routeType })
         }
     }
     @Test fun malformedStopFailsWholeSearch() = runTest {
@@ -35,8 +37,9 @@ class TopisProviderTest {
     @Test fun crowdingAndTerminalSecondSlot() = runTest {
         BusTestFixture(this).use { f ->
             f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
-            f.server.enqueue(MockResponse().setBody("""{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":{"busRouteId":"A","staOrd":"4","traTime1":"61","rerdie_Div1":"4","reride_Num1":"5","arrmsg2":"운행종료","traTime2":"0"}}}"""))
+            f.server.enqueue(MockResponse().setBody("""{"msgHeader":{"headerCd":"0"},"msgBody":{"itemList":{"busRouteId":"A","routeType":"5","staOrd":"4","traTime1":"61","rerdie_Div1":"4","reride_Num1":"5","arrmsg2":"운행종료","traTime2":"0"}}}"""))
             val row = TopisProvider(BusTransport(f.host)).arrivalsAtStop(BusStop(TransitRegion.Seoul,"01234","01234","강남역")).single()
+            assertEquals(BusRouteType.CIRCULAR, row.routeType)
             assertEquals(BusCrowding.CROWDED, row.firstBus!!.crowding)
             assertNull(row.secondBus)
         }

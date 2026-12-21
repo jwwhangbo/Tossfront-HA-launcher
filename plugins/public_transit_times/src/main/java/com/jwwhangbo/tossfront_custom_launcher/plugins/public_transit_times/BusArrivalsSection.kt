@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -122,13 +123,52 @@ private fun BusStopCard(
             } else null
             val detail = listOfNotNull(pin.route.direction.takeIf { commonDirection == null }, sequence)
                 .joinToString(" · ")
-            BusRouteRow(pin.route, detail, live[pin.key], now)
+            BusRouteRow(pin, detail, live[pin.key], now)
         }
     }
 }
 
+// Seoul bus.go.kr/app/app.js (tpArr) and GBIS resources/css/sub_2025.css (.mini-icon).
+// TAGO supplies a type but no palette. Use matching regional categories as fallbacks.
+internal fun BusRouteType.badgeColor(region: TransitRegion): Color {
+    val gbis = region == TransitRegion.Gyeonggi
+    return when (this) {
+        BusRouteType.AIRPORT -> if (gbis) Color(0xFF808080) else Color(0xFFC3EFF8)
+        BusRouteType.TOWN -> if (gbis) Color(0xFFEFE600) else Color(0xFF9DEC6F)
+        BusRouteType.TRUNK -> Color(0xFF4569CF)
+        BusRouteType.BRANCH -> Color(0xFF1E7909)
+        BusRouteType.CIRCULAR -> Color(0xFFDBBB3B)
+        BusRouteType.EXPRESS -> if (gbis) Color(0xFFFF0000) else Color(0xFFBD1D1E)
+        BusRouteType.INCHEON -> Color(0xFF243D9A)
+        BusRouteType.GYEONGGI -> Color(0xFFFF921D)
+        BusRouteType.TOUR -> Color(0xFFAE3F1D)
+        BusRouteType.AUTONOMOUS -> Color(0xFFDBD8DE)
+        BusRouteType.COMPANION -> Color(0xFF4569FF)
+        BusRouteType.HANGANG -> Color(0xFFB7D5F8)
+        BusRouteType.NIGHT -> Color(0xFF01549A)
+        BusRouteType.REGULAR -> Color(0xFF0B7240)
+        BusRouteType.SEATED -> Color(0xFF0000FF)
+        BusRouteType.INTERCITY -> Color(0xFF8400FF)
+        BusRouteType.OTHER -> Color(0xFF596575)
+    }
+}
+
 @Composable
-private fun BusRouteRow(route: BusRoute, detail: String, state: PinnedArrivalState?, now: Long) {
+internal fun RouteBadge(pin: PinnedBusRoute) {
+    val background = pin.route.routeType.badgeColor(pin.stop.region)
+    Text(
+        pin.route.routeNumber,
+        modifier = Modifier.widthIn(min = 52.dp, max = 96.dp)
+            .background(background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+        style = TdsTheme.typography.t7.tabular(),
+        fontWeight = FontWeight.ExtraBold,
+        textAlign = TextAlign.Center,
+        color = if (background.luminance() > 0.179f) Color.Black else Color.White,
+    )
+}
+
+@Composable
+private fun BusRouteRow(pin: PinnedBusRoute, detail: String, state: PinnedArrivalState?, now: Long) {
     val colors = TdsTheme.colors
     val arrival = state?.latestArrival
     val predictions = arrival?.predictions(now).orEmpty()
@@ -136,21 +176,8 @@ private fun BusRouteRow(route: BusRoute, detail: String, state: PinnedArrivalSta
     val bus = first?.bus
     val second = predictions.getOrNull(1)
     val stale = state?.lastError != null
-    val routeColor = when (route.routeType) {
-        BusRouteType.EXPRESS -> colors.red
-        BusRouteType.BRANCH, BusRouteType.TOWN -> colors.green
-        else -> colors.brand
-    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            route.routeNumber,
-            modifier = Modifier.widthIn(min = 52.dp, max = 96.dp)
-                .background(routeColor, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
-            style = TdsTheme.typography.t7.tabular(),
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.Center,
-            color = Color.White,
-        )
+        RouteBadge(pin)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (detail.isNotBlank()) Text(detail, style = TdsTheme.typography.t7, color = colors.inkSecondary,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)

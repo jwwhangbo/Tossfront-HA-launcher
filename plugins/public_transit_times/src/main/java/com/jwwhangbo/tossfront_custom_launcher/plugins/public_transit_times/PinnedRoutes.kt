@@ -21,6 +21,15 @@ internal class PinnedRoutes(private val store: DataStore<PinnedRoutesDocument>, 
         return checkNotNull(committed)
     }
 
+    suspend fun updateTypes(types: Map<PinnedKey, BusRouteType>) {
+        store.updateData { document ->
+            document.map { pin ->
+                val type = types[pin.key] ?: return@map pin
+                pin.copy(route = pin.route.copy(routeType = type))
+            }
+        }
+    }
+
     suspend fun unpin(key: PinnedKey) {
         store.updateData { it.filterNot { pin -> pin.key == key } }
     }
