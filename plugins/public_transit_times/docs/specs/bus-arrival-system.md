@@ -173,7 +173,7 @@ data class ApproachingBus(
     val isLowFloor: Boolean,       // TOPIS busType=="1" / GBIS lowPlate==1 / TAGO vehicletp=="저상버스"
     val isDoubleDecker: Boolean,   // GBIS lowPlate==2
     val isLastBus: Boolean?,       // TOPIS isLast=="1"; null on GBIS/TAGO
-    val isAtStop: Boolean,         // TOPIS isArrive=="1" or "곧 도착"; GBIS stateCd==1 and locationNo==0; TAGO arrprevstationcnt==0
+    val isAtStop: Boolean,         // TOPIS see provider rules in bus-arrival-implementation-plan.md; GBIS stateCd==1 and locationNo==0; TAGO arrprevstationcnt==0
 )
 
 data class LiveBusArrival(

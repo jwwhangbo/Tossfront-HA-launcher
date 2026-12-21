@@ -159,7 +159,7 @@ Searches Seoul bus stops whose name contains the search term.
 | `traTime1` / `traTime2` | String | Estimated travel/arrival time in **seconds** (e.g., `"311"` = 5m 11s; `"0"` when arriving/waiting/ended) |
 | `vehId1` / `vehId2` | String | Unique vehicle ID for 1st / 2nd bus (`"0"` when no bus assigned). **Key for actual-arrival / departure tracking.** |
 | `stationNm1` / `stationNm2` | String | Name of the stop where the 1st / 2nd bus is currently located / last passed |
-| `isArrive1` / `isArrive2` | String | Arrival flag: `"0"` = in transit, `"1"` = arrived at target stop |
+| `isArrive1` / `isArrive2` | String | Arrival flag: `"0"` = in transit, `"1"` = arrived at the last reported stop, which may be intermediate |
 | `isLast1` / `isLast2` | String | Last-bus-of-day flag: `"0"` = normal, `"1"` = last bus (`막차`) |
 | `busType1` / `busType2` | String | Vehicle type: `"0"` = 일반버스 (standard), `"1"` = 저상버스 (low-floor), `"2"` = 굴절버스 (articulated) |
 | `rerdie_Div1` / `rerdie_Div2` | String | Crowding/passenger data mode discriminator (e.g., `"4"` = crowding level code). *(Exact JSON casing `rerdie_Div1` vs `rerdieDiv1` needs live verification.)* |

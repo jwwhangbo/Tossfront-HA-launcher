@@ -70,9 +70,13 @@ internal class TopisProvider(private val transport: BusTransport) : BusProvider 
         if (!populated) return null
         val eta = rawEta?.toIntOrNull()?.takeIf { it >= 0 } ?: throw malformed()
         val stops = Regex("\\[(\\d+)번째 전\\]").find(message.orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+        // isArrive describes the last reported stop, which can be an intermediate stop.
+        val atPinnedStop = (stops == null || stops == 0) &&
+            (message?.contains("곧 도착") == true ||
+                (row.text("isArrive$slot") == "1" && (stops == 0 || eta == 0)))
         return ApproachingBus(eta, stops, null,
             if (row.text("rerdie_Div$slot") == "4") crowding(row.number("reride_Num$slot"), 3) else null, vehicleId(row.text("vehId$slot")), null,
             row.text("busType$slot") == "1", false, row.text("isLast$slot")?.let { it == "1" },
-            row.text("isArrive$slot") == "1" || message?.contains("곧 도착") == true)
+            atPinnedStop)
     }
 }
