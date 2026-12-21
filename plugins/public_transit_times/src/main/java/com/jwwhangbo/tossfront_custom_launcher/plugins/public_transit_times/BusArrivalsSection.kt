@@ -9,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -121,42 +120,44 @@ private fun BusStopCard(
     }
 }
 
-// Seoul bus.go.kr/app/app.js (tpArr) and GBIS resources/css/sub_2025.css (.mini-icon).
-// TAGO supplies a type but no palette. Use matching regional categories as fallbacks.
-internal fun BusRouteType.badgeColor(region: TransitRegion): Color {
+internal data class RouteBadgeColors(val background: Color, val text: Color = Color.White)
+
+// Match Seoul bus.go.kr/app/app.js (tpArr) and GBIS sub_2025.css (.mini-icon).
+// TAGO has no palette, so reuse the corresponding type's pair.
+internal fun BusRouteType.badgeColors(region: TransitRegion): RouteBadgeColors {
     val gbis = region == TransitRegion.Gyeonggi
     return when (this) {
-        BusRouteType.AIRPORT -> if (gbis) Color(0xFF808080) else Color(0xFFC3EFF8)
-        BusRouteType.TOWN -> if (gbis) Color(0xFFEFE600) else Color(0xFF9DEC6F)
-        BusRouteType.TRUNK -> Color(0xFF4569CF)
-        BusRouteType.BRANCH -> Color(0xFF1E7909)
-        BusRouteType.CIRCULAR -> Color(0xFFDBBB3B)
-        BusRouteType.EXPRESS -> if (gbis) Color(0xFFFF0000) else Color(0xFFBD1D1E)
-        BusRouteType.INCHEON -> Color(0xFF243D9A)
-        BusRouteType.GYEONGGI -> Color(0xFFFF921D)
-        BusRouteType.TOUR -> Color(0xFFAE3F1D)
-        BusRouteType.AUTONOMOUS -> Color(0xFFDBD8DE)
-        BusRouteType.COMPANION -> Color(0xFF4569FF)
-        BusRouteType.HANGANG -> Color(0xFFB7D5F8)
-        BusRouteType.NIGHT -> Color(0xFF01549A)
-        BusRouteType.REGULAR -> Color(0xFF0B7240)
-        BusRouteType.SEATED -> Color(0xFF0000FF)
-        BusRouteType.INTERCITY -> Color(0xFF8400FF)
-        BusRouteType.OTHER -> Color(0xFF596575)
+        BusRouteType.AIRPORT -> if (gbis) RouteBadgeColors(Color(0xFF808080)) else RouteBadgeColors(Color(0xFFC3EFF8), Color.Black)
+        BusRouteType.TOWN -> if (gbis) RouteBadgeColors(Color(0xFFEFE600), Color.Black) else RouteBadgeColors(Color(0xFF9DEC6F), Color.Black)
+        BusRouteType.TRUNK -> RouteBadgeColors(Color(0xFF4569CF))
+        BusRouteType.BRANCH -> RouteBadgeColors(Color(0xFF1E7909))
+        BusRouteType.CIRCULAR -> RouteBadgeColors(Color(0xFFDBBB3B), Color.Black)
+        BusRouteType.EXPRESS -> if (gbis) RouteBadgeColors(Color(0xFFFF0000)) else RouteBadgeColors(Color(0xFFBD1D1E))
+        BusRouteType.INCHEON -> RouteBadgeColors(Color(0xFF243D9A))
+        BusRouteType.GYEONGGI -> RouteBadgeColors(Color(0xFFFF921D), Color.Black)
+        BusRouteType.TOUR -> RouteBadgeColors(Color(0xFFAE3F1D))
+        BusRouteType.AUTONOMOUS -> RouteBadgeColors(Color(0xFFDBD8DE), Color.Black)
+        BusRouteType.COMPANION -> RouteBadgeColors(Color(0xFF4569FF))
+        BusRouteType.HANGANG -> RouteBadgeColors(Color(0xFFB7D5F8), Color.Black)
+        BusRouteType.NIGHT -> RouteBadgeColors(Color(0xFF01549A), Color(0xFFFFD919))
+        BusRouteType.REGULAR -> RouteBadgeColors(Color(0xFF0B7240))
+        BusRouteType.SEATED -> RouteBadgeColors(Color(0xFF0000FF))
+        BusRouteType.INTERCITY -> RouteBadgeColors(Color(0xFF8400FF))
+        BusRouteType.OTHER -> RouteBadgeColors(Color(0xFF596575))
     }
 }
 
 @Composable
 internal fun RouteBadge(pin: PinnedBusRoute) {
-    val background = pin.route.routeType.badgeColor(pin.stop.region)
+    val badge = pin.route.routeType.badgeColors(pin.stop.region)
     Text(
         pin.route.routeNumber,
         modifier = Modifier.widthIn(min = 52.dp, max = 96.dp)
-            .background(background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+            .background(badge.background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
         style = TdsTheme.typography.t7.tabular(),
         fontWeight = FontWeight.ExtraBold,
         textAlign = TextAlign.Center,
-        color = if (background.luminance() > 0.179f) Color.Black else Color.White,
+        color = badge.text,
     )
 }
 

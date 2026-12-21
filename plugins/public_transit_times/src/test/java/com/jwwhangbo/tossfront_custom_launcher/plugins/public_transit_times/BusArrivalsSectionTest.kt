@@ -18,12 +18,20 @@ class BusArrivalsSectionTest {
     private val key = PinnedKey.of(stop, route)
     private fun bus(eta: Int) = ApproachingBus(eta, 2, 12, null, null, null, false, false, null, false)
 
-    @Test fun badgesFollowProviderColors() {
-        assertEquals(Color(0xFF9DEC6F), BusRouteType.TOWN.badgeColor(TransitRegion.Seoul))
-        assertEquals(Color(0xFFEFE600), BusRouteType.TOWN.badgeColor(TransitRegion.Gyeonggi))
-        assertEquals(Color(0xFFDBBB3B), BusRouteType.CIRCULAR.badgeColor(TransitRegion.Seoul))
-        assertEquals(Color(0xFF0000FF), BusRouteType.SEATED.badgeColor(TransitRegion.Gyeonggi))
-        assertEquals(Color(0xFF4569CF), category("간선").badgeColor(TransitRegion.TagoCity("26", "부산")))
+    @Test fun badgesMatchProviderBackgroundAndTextPairs() {
+        val seoul = TransitRegion.Seoul
+        val gg = TransitRegion.Gyeonggi
+        assertEquals(RouteBadgeColors(Color.Red, Color.White), BusRouteType.EXPRESS.badgeColors(gg))
+        assertEquals(RouteBadgeColors(Color(0xFFBD1D1E), Color.White), BusRouteType.EXPRESS.badgeColors(seoul))
+        assertEquals(RouteBadgeColors(Color(0xFFEFE600), Color.Black), BusRouteType.TOWN.badgeColors(gg))
+        assertEquals(RouteBadgeColors(Color(0xFF9DEC6F), Color.Black), BusRouteType.TOWN.badgeColors(seoul))
+        assertEquals(RouteBadgeColors(Color(0xFF808080), Color.White), BusRouteType.AIRPORT.badgeColors(gg))
+        assertEquals(RouteBadgeColors(Color(0xFFC3EFF8), Color.Black), BusRouteType.AIRPORT.badgeColors(seoul))
+        assertEquals(RouteBadgeColors(Color(0xFF01549A), Color(0xFFFFD919)), BusRouteType.NIGHT.badgeColors(seoul))
+        assertEquals(RouteBadgeColors(Color(0xFFDBBB3B), Color.Black), BusRouteType.CIRCULAR.badgeColors(seoul))
+        assertEquals(RouteBadgeColors(Color.Blue, Color.White), BusRouteType.SEATED.badgeColors(gg))
+        val tago = TransitRegion.TagoCity("26", "부산")
+        assertEquals(RouteBadgeColors(Color(0xFF4569CF), Color.White), category("간선").badgeColors(tago))
     }
 
     @Test fun groupsPreserveVisitOrderAndSeparateRegionsWithTheSameStopId() {

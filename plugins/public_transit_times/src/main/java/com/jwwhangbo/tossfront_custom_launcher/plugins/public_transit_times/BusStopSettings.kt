@@ -126,7 +126,7 @@ internal fun BusStopSettings(
                             val pinned = key in keys
                             TdsListRow(
                                 title = route.routeNumber,
-                                leading = { Box(Modifier.size(12.dp).background(route.routeType.badgeColor(stop.region), CircleShape)) },
+                                leading = { Box(Modifier.size(12.dp).background(route.routeType.badgeColors(stop.region).background, CircleShape)) },
                                 subtitle = route.details(),
                                 enabled = !state.saving,
                                 trailing = {
