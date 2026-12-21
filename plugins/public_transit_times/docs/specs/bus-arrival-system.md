@@ -222,7 +222,7 @@ Replaces the placeholder subway/bus display toggles with the bus arrival setting
 | :--- | :--- | :--- | :--- |
 | `SectionHeader` | `"api"` | — | API & Refresh section header |
 | `SecretText` | `"transit_api_key"` | unset | Single `data.go.kr` Service Key stored in `PluginSecretStore` and auto-redacted by `LogRedactor` |
-| `SingleSelect` | `"refresh_interval_sec"` | `"180"` | Options: `"60"` (`1분마다`), `"180"` (`3분마다`), `"300"` (`5분마다`) — used while `isHomeInteractive == true` |
+| `SingleSelect` | `"refresh_interval_sec"` | `"180"` | Options: `"15"` (`15초`), `"30"` (`30초`), `"60"` (`1분`), `"180"` (`3분`), `"300"` (`5분`) — used while `isHomeInteractive == true` |
 | `SectionHeader` | `"history"` | — | Background Arrival History section header |
 | `Toggle` | `"background_polling_enabled"` | `true` | Enables background polling during **Active Hours** when `!isHomeInteractive` |
 | `Time` | `"active_hours_start"` | `"06:00"` | `is24Hour = true`; read via `settingsValues.localTimeFlow("active_hours_start", LocalTime.of(6, 0))` in `Asia/Seoul` |

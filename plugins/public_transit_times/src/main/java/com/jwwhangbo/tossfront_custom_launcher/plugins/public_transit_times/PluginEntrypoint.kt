@@ -30,6 +30,7 @@ import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginHostContext
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginSettingItem
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginUiContext
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.SelectOption
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.SingleSelectVariant
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsBadgeTone
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButton
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButtonVariant
@@ -52,7 +53,7 @@ class PluginEntrypoint internal constructor(private val initialKey: String) : La
         id = PLUGIN_ID,
         displayNameRes = R.string.public_transit_times_name,
         descriptionRes = R.string.public_transit_times_description,
-        version = "0.1.0",
+        version = "0.1.1",
         iconEmoji = "🚌",
         defaultEnabled = true,
         order = 10,
@@ -111,11 +112,14 @@ class PluginEntrypoint internal constructor(private val initialKey: String) : La
             key = KEY_REFRESH_INTERVAL_SEC,
             titleRes = R.string.public_transit_times_setting_interval,
             options = listOf(
+                SelectOption("15", R.string.public_transit_times_interval_15s),
+                SelectOption("30", R.string.public_transit_times_interval_30s),
                 SelectOption("60", R.string.public_transit_times_interval_60s),
                 SelectOption("180", R.string.public_transit_times_interval_180s),
                 SelectOption("300", R.string.public_transit_times_interval_300s),
             ),
             defaultValue = DEFAULT_REFRESH_INTERVAL_SEC,
+            variant = SingleSelectVariant.Dropdown,
         ),
         PluginSettingItem.SectionHeader(id = "history", titleRes = R.string.public_transit_times_section_history),
         PluginSettingItem.Toggle(

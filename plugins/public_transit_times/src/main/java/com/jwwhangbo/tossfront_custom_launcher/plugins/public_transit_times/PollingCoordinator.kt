@@ -155,7 +155,7 @@ internal class PollingCoordinator(
     }
 }
 
-internal fun parseRefreshInterval(raw: String): Int = raw.toIntOrNull()?.takeIf { it in setOf(60, 180, 300) } ?: 180
+internal fun parseRefreshInterval(raw: String): Int = raw.toIntOrNull()?.takeIf { it in setOf(15, 30, 60, 180, 300) } ?: 180
 
 internal fun keyVersion(value: String): String = MessageDigest.getInstance("SHA-256")
     .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

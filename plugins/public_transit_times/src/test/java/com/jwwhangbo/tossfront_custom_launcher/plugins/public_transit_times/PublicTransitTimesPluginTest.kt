@@ -2,6 +2,7 @@ package com.jwwhangbo.tossfront_custom_launcher.plugins.public_transit_times
 
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginSettingItem
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginText
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.SingleSelectVariant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,13 +27,14 @@ class PublicTransitTimesPluginTest {
             "header:stops", "nav:manage_stops",
         ), items.map { it.itemKey })
         val interval = items.filterIsInstance<PluginSettingItem.SingleSelect>().single()
+        assertEquals(SingleSelectVariant.Dropdown, interval.variant)
         assertEquals("180", interval.defaultValue)
-        assertEquals(listOf("60", "180", "300"), interval.options.map { it.value })
+        assertEquals(listOf("15", "30", "60", "180", "300"), interval.options.map { it.value })
         val times = items.filterIsInstance<PluginSettingItem.Time>()
         assertEquals(listOf("06:00", "23:00"), times.map { it.defaultValue })
         assertTrue(times.all { it.is24Hour })
         assertEquals("stops", items.filterIsInstance<PluginSettingItem.NavigationRow>().single().destination)
-        assertEquals(180, parseRefreshInterval("30"))
+        assertEquals(180, parseRefreshInterval("10"))
         assertEquals(180, parseRefreshInterval("unsupported"))
     }
     @Test fun initializeStartStopResetKeepStoresAndFlowsConsistent() = runTest {

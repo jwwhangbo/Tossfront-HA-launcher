@@ -19,6 +19,28 @@ class PollingCoordinatorTest {
         override suspend fun routesAtStop(stop: BusStop) = emptyList<BusRoute>()
         override suspend fun arrivalsAtStop(stop: BusStop): List<BusArrivalRow> { calls++; return rows }
     }
+    @Test fun shortForegroundIntervalsPollAtTheSelectedDeadline() = runTest {
+        for (seconds in listOf(15, 30)) {
+            BusTestFixture(this).use { f ->
+                f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+                f.host.fakeSettings.set(PluginEntrypoint.KEY_REFRESH_INTERVAL_SEC, seconds.toString())
+                val provider = FakeProvider()
+                val coordinator = PollingCoordinator(f.host, f.clock, mapOf("TOPIS" to provider),
+                    ProviderQuota(f.clock, f.host.logger), backgroundScope, {}, {}, { _, _ -> })
+                coordinator.start()
+                coordinator.pinsChanged(listOf(pin))
+                runCurrent()
+                advanceTimeBy(seconds * 1000L - 1)
+                runCurrent()
+                assertEquals(1, provider.calls)
+                advanceTimeBy(1)
+                runCurrent()
+                assertEquals(2, provider.calls)
+                coordinator.stop()
+            }
+        }
+    }
+
     @Test fun foregroundDefaultTimerAndManualReset() = runTest {
         BusTestFixture(this).use { f ->
             f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")

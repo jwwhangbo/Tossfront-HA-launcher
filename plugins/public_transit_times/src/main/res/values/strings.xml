@@ -8,9 +8,11 @@
     <string name="public_transit_times_setting_api_key_subtitle">공공데이터포털에서 발급받은 인증키를 입력해 주세요.</string>
     <string name="public_transit_times_setting_api_key_placeholder">API 키를 입력해 주세요</string>
     <string name="public_transit_times_setting_interval">새로고침 주기</string>
-    <string name="public_transit_times_interval_60s">1분마다</string>
-    <string name="public_transit_times_interval_180s">3분마다</string>
-    <string name="public_transit_times_interval_300s">5분마다</string>
+    <string name="public_transit_times_interval_15s">15초</string>
+    <string name="public_transit_times_interval_30s">30초</string>
+    <string name="public_transit_times_interval_60s">1분</string>
+    <string name="public_transit_times_interval_180s">3분</string>
+    <string name="public_transit_times_interval_300s">5분</string>
     <string name="public_transit_times_section_history">도착 기록</string>
     <string name="public_transit_times_setting_background">백그라운드 도착 기록</string>
     <string name="public_transit_times_setting_start">활성 시작 시간</string>

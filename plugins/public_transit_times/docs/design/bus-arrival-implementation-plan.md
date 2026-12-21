@@ -251,14 +251,14 @@ Apply each completed response to the still-pinned routes of that stop. Prefer a 
 
 - **Modify** [PluginEntrypoint.kt](../../src/main/java/com/jwwhangbo/tossfront_custom_launcher/plugins/public_transit_times/PluginEntrypoint.kt). Keep its public no-argument constructor and descriptor ID. Replace the interaction mirror and isPollingActive flag with the service. Bind handles and the client synchronously in initialize without reading files. Start pruning, pin collection and coordination under the fresh scope in onStart. Invalidate the run, release timers and clear refreshing flags in onStop. Clear all in-memory state on reset. Let the host wipe secrets and reset cached stores. Do not recreate DataStores or close the shared connection pool.
 - In the same file, replace the display toggles and 30-second option with the §4.1 schema. Use a shared interval parser for Home and the coordinator. Pass the two KST defaults to localTimeFlow. Keep the stops destination and both placeholder navigation paths working without starting jobs from Compose.
-- **Modify** [strings.xml](../../src/main/res/values/strings.xml). Replace obsolete subway and interval copy with Korean labels for the bus service, 1/3/5-minute choices, background polling, KST start/end times and pinned routes. Retain the public_transit_times_ resource prefix. Avoid promising working stop management while the screen is a placeholder.
+- **Modify** [strings.xml](../../src/main/res/values/strings.xml). Replace obsolete subway and interval copy with Korean labels for the bus service, 15- and 30-second choices, 1-, 3- and 5-minute choices, background polling, KST start/end times and pinned routes. Retain the public_transit_times_ resource prefix. Avoid promising working stop management while the screen is a placeholder.
 - **Modify** [PublicTransitTimesPluginTest.kt](../../src/test/java/com/jwwhangbo/tossfront_custom_launcher/plugins/public_transit_times/PublicTransitTimesPluginTest.kt). Replace assertions for the old toggles, 30/60 choices and Boolean mirror. Assert schema order, resource-backed labels, defaults and destination. Exercise legacy values, initialization without requests, stop followed by scope cancellation, restart with a fresh scope and reset. Simulate host store and secret clearing before onResetData because FakePluginHostContext does not run the host lifecycle.
 
 **Settings assertions** — In PublicTransitTimesPluginTest compare the full ordered schema against the following rows. Preserve the stops destination and remove all references to the old display keys and deleted resources in the same change.
 
 | Section ID | Items in order | Effective defaults |
 | --- | --- | --- |
-| api | SecretText `transit_api_key`, SingleSelect `refresh_interval_sec` | No secret, options 60 / 180 / 300 with 180 selected |
+| api | SecretText `transit_api_key`, SingleSelect `refresh_interval_sec` | No secret, options 15 / 30 / 60 / 180 / 300 with 180 selected |
 | history | Toggle `background_polling_enabled`, Time `active_hours_start`, Time `active_hours_end` | Enabled, 06:00 and 23:00 KST in 24-hour format. Cleared values use the same defaults. |
 | stops | NavigationRow `manage_stops` | Destination `stops` |
 
