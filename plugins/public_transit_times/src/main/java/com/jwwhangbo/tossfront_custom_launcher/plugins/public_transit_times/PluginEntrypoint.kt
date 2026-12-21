@@ -163,7 +163,6 @@ class PluginEntrypoint internal constructor(private val initialKey: String) : La
                     pins = pins,
                     interactive = context.isHomeInteractive,
                     onManage = { uiContext.openFullScreen(DEST_STOPS) },
-                    onSettings = uiContext.openPluginSettings,
                 )
                 return
             }

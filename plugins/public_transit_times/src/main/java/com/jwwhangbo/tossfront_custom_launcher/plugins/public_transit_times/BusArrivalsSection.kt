@@ -48,7 +48,6 @@ internal fun BusArrivalsSection(
     pins: List<PinnedBusRoute>,
     interactive: StateFlow<Boolean>,
     onManage: () -> Unit,
-    onSettings: () -> Unit,
 ) {
     val live by service.liveArrivals.collectAsState()
     val active by interactive.collectAsState()
@@ -84,12 +83,6 @@ internal fun BusArrivalsSection(
             key(stopKey) {
                 BusStopCard(routes, live, now, onManage)
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TdsButton(stringResource(R.string.public_transit_times_home_cta_manage_stops), onManage,
-                Modifier.weight(1f), TdsButtonVariant.BrandSoft)
-            TdsButton(stringResource(R.string.public_transit_times_home_cta_settings), onSettings,
-                Modifier.weight(1f), TdsButtonVariant.Weak)
         }
     }
 }
