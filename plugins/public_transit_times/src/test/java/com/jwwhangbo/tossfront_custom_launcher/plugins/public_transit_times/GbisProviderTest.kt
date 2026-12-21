@@ -9,7 +9,7 @@ class GbisProviderTest {
     @Test fun arrivalSlotsPreserveSecondsSeatsAndVehicleTypes() = runTest {
         BusTestFixture(this).use { f ->
             f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
-            val body = """{"response":{"msgHeader":{"resultCode":0},"msgBody":{"busArrivalList":{"routeId":"0007","predictTimeSec1":61,"predictTime1":5,"remainSeatCnt1":0,"lowPlate1":2,"stateCd1":1,"predictTimeSec2":0,"predictTime2":4,"remainSeatCnt2":-1}}}}"""
+            val body = """{"response":{"msgHeader":{"resultCode":0},"msgBody":{"busArrivalList":{"routeId":"0007","predictTimeSec1":61,"predictTime1":5,"remainSeatCnt1":0,"lowPlate1":2,"stateCd1":1,"locationNo1":0,"predictTimeSec2":0,"predictTime2":4,"remainSeatCnt2":-1}}}}"""
             f.server.enqueue(MockResponse().setBody(body))
             val rows = GbisProvider(BusTransport(f.host)).arrivalsAtStop(BusStop(TransitRegion.Gyeonggi,"001","02134","수원역"))
             assertEquals(61, rows.single().firstBus!!.etaSeconds)
@@ -21,6 +21,29 @@ class GbisProviderTest {
             assertTrue(f.server.takeRequest().path!!.contains("getBusArrivalListv2"))
         }
     }
+    @Test fun intermediateStopArrivalKeepsCountdownUntilNextPoll() = runTest {
+        BusTestFixture(this).use { f ->
+            f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+            val provider = GbisProvider(BusTransport(f.host))
+            val stop = BusStop(TransitRegion.Gyeonggi, "001", "02134", "수원역")
+            val key = PinnedKey.of(stop, BusRoute("0007", "9404", BusRouteType.EXPRESS))
+            for (state in listOf(2, 1)) {
+                f.server.enqueue(MockResponse().setBody("""
+                    {"response":{"msgHeader":{"resultCode":0},"msgBody":{"busArrivalList":{
+                      "routeId":"0007","predictTimeSec1":360,"locationNo1":11,"stateCd1":$state,
+                      "predictTimeSec2":0,"predictTime2":9,"locationNo2":15,"stateCd2":$state
+                    }}}}
+                """.trimIndent()))
+                val row = provider.arrivalsAtStop(stop).single()
+                val data = LiveBusArrival(key, row.serviceStatus, row.firstBus, null, null, 0)
+                assertEquals(6L, data.predictions(0).singleOrNull()?.minutes)
+                assertEquals(6L, data.predictions(31_000).singleOrNull()?.minutes)
+                assertFalse(row.secondBus!!.isAtStop)
+                assertEquals(540, row.secondBus!!.etaSeconds)
+            }
+        }
+    }
+
     @Test fun listShapesAndMalformedStop() = runTest {
         BusTestFixture(this).use { f ->
             f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")

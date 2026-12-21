@@ -135,7 +135,7 @@ For example, the plugin reads an ordered list of pinned routes through DataStore
 | Vehicle ID | vehIdN excluding blank or zero | vehIdN excluding blank or zero | — |
 | Crowding | When rerdie_DivN is 4, reride_NumN values 3 through 6 map in order to LOW, NORMAL, CROWDED, VERY_CROWDED | crowdedN levels 1 through 4 in the same order | — |
 | Low floor / double deck | busTypeN equals 1 / false | lowPlateN equals 1 / equals 2 | vehicletp equals 저상버스 / false |
-| Last bus / at stop | isLastN equals 1 / isArriveN equals 1 or 곧 도착 | — / stateCdN equals 1 | — / arrprevstationcnt equals 0 |
+| Last bus / at stop | isLastN equals 1 / isArriveN equals 1 or 곧 도착 | — / stateCdN equals 1 and locationNoN equals 0 | — / arrprevstationcnt equals 0 |
 
 Normalize numeric or string IDs by reading primitive text. Do not drop leading zeros. Map 간선버스, 지선버스, 급행버스, 마을버스, 공항버스, 심야버스 and 일반버스 to TRUNK, BRANCH, EXPRESS, TOWN, AIRPORT, NIGHT and REGULAR respectively. Use OTHER for unmapped categories. Keep uncertain optional data null. Do not guess an ETA from status text. TOPIS terminal messages map to SERVICE_ENDED or WAITING_AT_TERMINUS before interpreting zero placeholders. A usable approaching slot yields RUNNING. A successful stop with no matching row yields NO_ARRIVAL_INFO with both slots null.
 

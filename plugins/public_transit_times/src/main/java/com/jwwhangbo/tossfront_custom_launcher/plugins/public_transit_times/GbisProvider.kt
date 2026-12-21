@@ -43,8 +43,11 @@ internal class GbisProvider(private val transport: BusTransport) : BusProvider {
             ?: throw malformed()
         val seats = row.number("remainSeatCnt$slot")?.takeIf { it >= 0 }
         val lowPlate = row.number("lowPlate$slot")
-        return ApproachingBus(seconds, row.number("locationNo$slot"), seats, crowding(row.number("crowded$slot"), 1),
+        val stopsRemaining = row.number("locationNo$slot")
+        // stateCd also describes arrivals at intermediate stops.
+        val atPinnedStop = row.number("stateCd$slot") == 1 && stopsRemaining == 0
+        return ApproachingBus(seconds, stopsRemaining, seats, crowding(row.number("crowded$slot"), 1),
             vehicleId(row.text("vehId$slot")), row.text("plateNo$slot"), lowPlate == 1,
-            lowPlate == 2, null, row.number("stateCd$slot") == 1)
+            lowPlate == 2, null, atPinnedStop)
     }
 }
