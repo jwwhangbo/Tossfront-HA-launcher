@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -93,6 +92,7 @@ fun LauncherApp(
     navController: NavHostController = rememberNavController(),
     onOpenSystemSettings: () -> Unit = {},
     applySystemBarPadding: Boolean = true,
+    now: ZonedDateTime? = rememberSystemClock(),
     screenSchedule: ScreenSchedule = ScreenSchedule(),
     onScheduleChange: (ScreenSchedule) -> Unit = {},
 ) {
@@ -132,16 +132,6 @@ fun LauncherApp(
         is ConnectionState.Reconnecting -> TopBarHaStatus.Connecting
         is ConnectionState.AuthFailed -> TopBarHaStatus.AuthFailed
         ConnectionState.Disconnected -> TopBarHaStatus.Disconnected
-    }
-
-    val now = rememberSystemClock()
-    if (now != null && screenSchedule.activeAt(now.toLocalTime())) {
-        val view = LocalView.current
-        DisposableEffect(view) {
-            val previous = view.keepScreenOn
-            view.keepScreenOn = true
-            onDispose { view.keepScreenOn = previous }
-        }
     }
 
     val topBarState = LauncherTopBarState(
@@ -641,7 +631,7 @@ private fun rememberIsAppInteractive(): Boolean {
 }
 
 @Composable
-private fun rememberSystemClock(): ZonedDateTime? {
+internal fun rememberSystemClock(): ZonedDateTime? {
     if (LocalInspectionMode.current) return null
 
     val context = LocalContext.current
