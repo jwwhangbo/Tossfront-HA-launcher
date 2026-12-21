@@ -21,7 +21,9 @@ A plugin can contribute up to four surfaces without editing `:app`, `settings.gr
      - `Toggle` — boolean `TdsSwitch`
      - `TextInput` — single-line input with inline validation and explicit Save / IME Done commit
      - `SecretText` — masked input (show/hide/clear) persisted in per-plugin Android Keystore AES-GCM and auto-registered with `LogRedactor`
-     - `SingleSelect` — chip selector (`SelectOption`)
+     - `SingleSelect` — one choice from a list of `SelectOption` entries. Set `defaultValue` to an option’s stable string `value`. Both variants store that value, so you can change the presentation without migrating settings.
+       - `SingleSelectVariant.Pill` (default) shows all options as pills that wrap across rows.
+       - Pass `variant = SingleSelectVariant.Dropdown` for a menu. The host places it beside the title when the widest localized label fits. If space is tight or any label contains a newline, the menu field spans the full width below the title. The host measures all labels at the current font scale, so switching options keeps the layout stable.
      - `Date` — calendar date picker stored as ISO-8601 `YYYY-MM-DD` (read via `settingsValues.getLocalDate` / `localDateFlow`)
      - `Time` — clock time picker (`is24Hour`) stored as ISO-8601 `HH:mm` (read via `settingsValues.getLocalTime` / `localTimeFlow`)
      - `DateTime` — 2-step date + time picker (`is24Hour`) stored as ISO-8601 `YYYY-MM-DDTHH:mm` (read via `settingsValues.getLocalDateTime` / `localDateTimeFlow`)

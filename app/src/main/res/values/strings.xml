@@ -137,6 +137,7 @@
     <string name="plugin_status_disabled">꺼짐</string>
     <string name="plugin_status_faulted">오류</string>
     <string name="plugin_settings_version_format">v%1$s</string>
+    <string name="plugin_settings_select_placeholder">선택해 주세요</string>
     <string name="plugin_settings_enable_title">플러그인 사용</string>
     <string name="plugin_settings_enable_subtitle">끄면 홈 화면에서 숨기고 백그라운드 작업을 중단해요. 저장된 설정은 유지돼요.</string>
     <string name="plugin_settings_fault_title">플러그인 실행 중 오류가 발생했어요</string>

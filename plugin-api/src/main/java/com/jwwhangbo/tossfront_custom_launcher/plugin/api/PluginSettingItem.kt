@@ -16,6 +16,8 @@ data class SelectOption(
     )
 }
 
+enum class SingleSelectVariant { Pill, Dropdown }
+
 /**
  * Declarative settings schema items rendered inside the host-owned Plugin Settings subpage.
  */
@@ -156,6 +158,7 @@ sealed interface PluginSettingItem {
         val subtitle: PluginText? = null,
         val options: List<SelectOption>,
         val defaultValue: String,
+        val variant: SingleSelectVariant = SingleSelectVariant.Pill,
     ) : PluginSettingItem {
         override val itemKey: String get() = "select:$key"
 
@@ -165,12 +168,14 @@ sealed interface PluginSettingItem {
             subtitle: String? = null,
             options: List<SelectOption>,
             defaultValue: String,
+            variant: SingleSelectVariant = SingleSelectVariant.Pill,
         ) : this(
             key = key,
             title = PluginText.Raw(title),
             subtitle = subtitle?.let(PluginText::Raw),
             options = options,
             defaultValue = defaultValue,
+            variant = variant,
         )
 
         constructor(
@@ -179,12 +184,14 @@ sealed interface PluginSettingItem {
             @StringRes subtitleRes: Int? = null,
             options: List<SelectOption>,
             defaultValue: String,
+            variant: SingleSelectVariant = SingleSelectVariant.Pill,
         ) : this(
             key = key,
             title = PluginText.Resource(titleRes),
             subtitle = subtitleRes?.let { PluginText.Resource(it) },
             options = options,
             defaultValue = defaultValue,
+            variant = variant,
         )
     }
 

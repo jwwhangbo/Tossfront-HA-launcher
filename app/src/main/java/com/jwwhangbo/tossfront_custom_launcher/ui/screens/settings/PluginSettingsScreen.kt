@@ -3,6 +3,7 @@ package com.jwwhangbo.tossfront_custom_launcher.ui.screens.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -23,7 +25,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -42,13 +49,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jwwhangbo.tossfront_custom_launcher.R
@@ -60,6 +72,7 @@ import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginDescriptor
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginSecretStore
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.PluginSettingItem
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.SelectOption
+import com.jwwhangbo.tossfront_custom_launcher.plugin.api.SingleSelectVariant
 import com.jwwhangbo.tossfront_custom_launcher.plugin.api.asString
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsBadgeTone
 import com.jwwhangbo.tossfront_custom_launcher.ui.components.TdsButton
@@ -720,21 +733,40 @@ private fun PluginSingleSelectRow(
     showTopDivider: Boolean,
     onSelect: (String) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = if (showTopDivider) 14.dp else 6.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         if (showTopDivider) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(TdsTheme.colors.divider),
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+            HorizontalDivider(thickness = 1.dp, color = TdsTheme.colors.divider)
         }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when (item.variant) {
+                SingleSelectVariant.Dropdown -> PluginSelectDropdown(item, selectedValue, onSelect)
+                SingleSelectVariant.Pill -> {
+                    SelectHeading(item)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item.options.forEach { option ->
+                            TdsFilterChip(
+                                text = option.label.asString(),
+                                selected = option.value == selectedValue,
+                                useSoftSelection = true,
+                                onClick = { onSelect(option.value) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectHeading(item: PluginSettingItem.SingleSelect, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = item.title.asString(),
             style = TdsTheme.typography.t6.copy(fontWeight = FontWeight.SemiBold),
@@ -748,16 +780,111 @@ private fun PluginSingleSelectRow(
                 color = TdsTheme.colors.inkMuted,
             )
         }
-        FlowRow(
+    }
+}
+
+@Composable
+private fun PluginSelectDropdown(
+    item: PluginSettingItem.SingleSelect,
+    selectedValue: String,
+    onSelect: (String) -> Unit,
+) {
+    val current = item.options.firstOrNull { it.value == selectedValue }
+        ?: item.options.firstOrNull { it.value == item.defaultValue }
+    val placeholder = stringResource(R.string.plugin_settings_select_placeholder)
+    val labels = item.options.map { it.label.asString() }
+    val title = item.title.asString()
+    val style = TdsTheme.typography.t6
+    val measurer = rememberTextMeasurer()
+    // Size for every choice so changing the selection never moves the control.
+    val (titlePx, widestOptionPx) = remember(measurer, title, labels, style, current == null, placeholder) {
+        val titleWidth = measurer.measure(title, style.copy(fontWeight = FontWeight.SemiBold)).size.width
+        val choices = if (current == null) labels + placeholder else labels
+        titleWidth to choices.maxOf { measurer.measure(it, style).size.width }
+    }
+    val density = LocalDensity.current
+    val titleWidth = with(density) { titlePx.toDp() }
+    // Two 16dp insets, an 8dp gap and the 24dp chevron.
+    val fieldWidth = maxOf(112.dp, with(density) { widestOptionPx.toDp() } + 64.dp)
+    val gap = 16.dp
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (titleWidth + gap + fieldWidth <= maxWidth && labels.none { '\n' in it }) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                SelectHeading(item, Modifier.weight(1f))
+                SelectMenu(item, current, onSelect, Modifier.width(fieldWidth))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelectHeading(item)
+                SelectMenu(item, current, onSelect, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectMenu(
+    item: PluginSettingItem.SingleSelect,
+    current: SelectOption?,
+    onSelect: (String) -> Unit,
+    modifier: Modifier,
+) {
+    val enabled = item.options.isNotEmpty()
+    var expanded by remember(item.key, enabled) { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        modifier = modifier,
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
+                .semantics(mergeDescendants = true) { if (!enabled) disabled() }
+                .background(TdsTheme.colors.surfaceSubtle, TdsTheme.shapes.md)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = current?.label?.asString() ?: stringResource(R.string.plugin_settings_select_placeholder),
+                modifier = Modifier.weight(1f),
+                style = TdsTheme.typography.t6,
+                color = if (current == null) TdsTheme.colors.inkMuted else TdsTheme.colors.inkPrimary,
+            )
+            ExposedDropdownMenuDefaults.TrailingIcon(expanded)
+        }
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            shape = TdsTheme.shapes.md,
+            containerColor = TdsTheme.colors.surfaceElevated,
         ) {
             item.options.forEach { option ->
-                TdsFilterChip(
-                    text = option.label.asString(),
-                    selected = option.value == selectedValue,
-                    useSoftSelection = true,
-                    onClick = { onSelect(option.value) },
+                val isCurrent = option == current
+                DropdownMenuItem(
+                    modifier = Modifier.semantics { selected = isCurrent },
+                    text = {
+                        Text(
+                            text = option.label.asString(),
+                            style = TdsTheme.typography.t6,
+                            color = if (isCurrent) TdsTheme.colors.brand else TdsTheme.colors.inkPrimary,
+                        )
+                    },
+                    trailingIcon = if (isCurrent) {
+                        { Text("✓", color = TdsTheme.colors.brand) }
+                    } else null,
+                    onClick = {
+                        expanded = false
+                        onSelect(option.value)
+                    },
                 )
             }
         }
@@ -1224,6 +1351,34 @@ private fun PluginDateTimeRow(
 
 @TossFrontScreenPreview
 @Composable
+private fun StackedDropdownPreview() {
+    TdsTheme {
+        TdsCard(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            contentPadding = PaddingValues(20.dp),
+        ) {
+            val item = PluginSettingItem.SingleSelect(
+                key = "arrival_display",
+                title = "도착 정보 표시 방식",
+                options = listOf(
+                    SelectOption("remaining", "남은 시간만 표시"),
+                    SelectOption("both", "남은 시간과 도착 예정 시각 함께 표시"),
+                ),
+                defaultValue = "both",
+                variant = SingleSelectVariant.Dropdown,
+            )
+            PluginSingleSelectRow(
+                item = item,
+                selectedValue = item.defaultValue,
+                showTopDivider = false,
+                onSelect = {},
+            )
+        }
+    }
+}
+
+@TossFrontScreenPreview
+@Composable
 private fun PluginSettingsScreenPreview() {
     TdsTheme {
         PluginSettingsScreen(
@@ -1252,6 +1407,17 @@ private fun PluginSettingsScreenPreview() {
                         SelectOption("60", "60초마다"),
                     ),
                     defaultValue = "30",
+                ),
+                PluginSettingItem.SingleSelect(
+                    key = "arrival_count",
+                    title = "표시할 도착 정보 수",
+                    options = listOf(
+                        SelectOption("1", "1개"),
+                        SelectOption("2", "2개"),
+                        SelectOption("3", "3개"),
+                    ),
+                    defaultValue = "2",
+                    variant = SingleSelectVariant.Dropdown,
                 ),
                 PluginSettingItem.Toggle(
                     key = "show_subway",
