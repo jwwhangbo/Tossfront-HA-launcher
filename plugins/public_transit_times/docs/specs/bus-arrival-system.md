@@ -55,7 +55,7 @@ A single **`data.go.kr` Service Key** stored in `PluginHostContext.secretStore` 
 
 ### 2.3 Defensive Parsing & Error Isolation
 1. **`data.go.kr` XML Gateway Sniffing (All Providers)**:
-   - Even when JSON is requested, `data.go.kr` gateway errors return XML starting with `<` (`<OpenAPI_ServiceResponse>...<returnReasonCode>XX</returnReasonCode>...`).
+   - Read `data.go.kr` gateway errors from XML `<returnReasonCode>` or JSON `cmmMsgHeader.returnReasonCode` before handling HTTP status errors.
    - Before JSON decoding, inspect `body.trimStart()`. If it begins with `<`, extract `<returnReasonCode>` and `<returnAuthMsg>` and map to typed `BusApiError`:
      - `30`, `31`, `32` → `InvalidApiKey`
      - `20`, `12` → `ServiceAccessDenied` (e.g., key not yet subscribed/approved for that regional dataset)
@@ -347,7 +347,7 @@ interface BusArrivalService {
 ## 6. Verification Plan
 
 1. **Deterministic JVM Unit Tests (`plugins/public_transit_times/src/test/...`)** using `MockWebServer`, `FakePluginHostContext`, and a controllable `Asia/Seoul` `Clock`:
-   - **Transport & Key Normalization**: Raw decoded vs percent-encoded `serviceKey` single-encoding verification; `<OpenAPI_ServiceResponse>` XML gateway error mapping (`20`, `22`, `30`).
+   - **Transport & Key Normalization**: Raw decoded vs percent-encoded `serviceKey` single-encoding verification; `<OpenAPI_ServiceResponse>` XML and JSON gateway error mapping (`20`, `22`, `30`).
    - **Provider Deserialization**:
      - Seoul TOPIS: `itemList == null`, string-typed numbers, `"4"` empty code, virtual `arsId` (`"0"` / `"00000"`) filtering, `staOrd` loop-route disambiguation, 5-digit vs name search routing.
      - Gyeonggi GBIS v2: Polymorphic single-object vs array `busStationList` / `busRouteList` / `busArrivalList`, `mobileNo` trimming, `remainSeatCnt` (`-1 -> null`, `0 -> 0`, `15 -> 15`), `lowPlate == 2` double-decker flag, `predictTimeSec` vs `predictTime * 60` fallback.

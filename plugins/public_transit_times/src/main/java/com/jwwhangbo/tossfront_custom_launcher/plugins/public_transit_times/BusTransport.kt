@@ -40,10 +40,17 @@ internal class BusTransport(private val host: PluginHostContext, private val clo
         val request = Request.Builder().url(url.build()).get().build()
         val (status, body) = try { execute(request) } catch (cancel: CancellationException) { throw cancel }
         catch (_: IOException) { throw BusApiException(BusApiError.NetworkError("Network failure")) }
-        if (body.trimStart().startsWith('<')) throw gatewayError(provider, body)
+        if (body.trimStart().startsWith('<')) {
+            val code = Regex("<returnReasonCode>(.*?)</returnReasonCode>", RegexOption.DOT_MATCHES_ALL)
+                .find(body)?.groupValues?.get(1)?.trim().orEmpty()
+            throw gatewayError(provider, code)
+        }
         val root = try { json.parseToJsonElement(body) as? JsonObject }
         catch (_: Exception) { null }
         if (root == null) throw BusApiException(BusApiError.ProviderError("INVALID_JSON", "Malformed provider response"))
+        // data.go.kr can send a JSON gateway envelope even on HTTP 429.
+        root.values.firstNotNullOfOrNull { it.field("cmmMsgHeader").text("returnReasonCode") }
+            ?.let { throw gatewayError(provider, it.trim()) }
         if (status !in 200..299) throw BusApiException(BusApiError.ProviderError(status.toString(), "Provider HTTP error"))
         return root
     }
@@ -70,9 +77,7 @@ internal class BusTransport(private val host: PluginHostContext, private val clo
         }
     }
 
-    private fun gatewayError(provider: String, xml: String): BusApiException {
-        fun tag(name: String) = Regex("<$name>(.*?)</$name>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)?.trim().orEmpty()
-        val code = tag("returnReasonCode")
+    private fun gatewayError(provider: String, code: String): BusApiException {
         val message = "Gateway error"
         val error = when (code) {
             "30", "31", "32" -> BusApiError.InvalidApiKey(message)

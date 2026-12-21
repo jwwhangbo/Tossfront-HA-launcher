@@ -29,14 +29,17 @@ class BusTransportTest {
         BusTestFixture(this).use { f ->
             f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
             val transport = BusTransport(f.host)
-            suspend fun error(body: String): BusApiError {
-                f.server.enqueue(MockResponse().setBody(body))
+            suspend fun error(body: String, status: Int = 200): BusApiError {
+                f.server.enqueue(MockResponse().setResponseCode(status).setBody(body))
                 return try { transport.get("TAGO", "https://apis.data.go.kr/x", "op", emptyList()); fail("Expected failure"); BusApiError.MissingApiKey }
                 catch (e: BusApiException) { e.error }
             }
             for (code in listOf("30", "31", "32")) assertTrue(error("<OpenAPI_ServiceResponse><returnReasonCode>$code</returnReasonCode></OpenAPI_ServiceResponse>") is BusApiError.InvalidApiKey)
             for (code in listOf("12", "20")) assertTrue(error("<OpenAPI_ServiceResponse><returnReasonCode>$code</returnReasonCode></OpenAPI_ServiceResponse>") is BusApiError.ServiceAccessDenied)
             assertTrue(error("<OpenAPI_ServiceResponse><returnReasonCode>22</returnReasonCode></OpenAPI_ServiceResponse>") is BusApiError.QuotaExceeded)
+            val jsonQuota = """{"OpenAPI_ServiceResponse":{"cmmMsgHeader":{"returnReasonCode":"22"}}}"""
+            assertTrue(error(jsonQuota, 429) is BusApiError.QuotaExceeded)
+            assertTrue(error("{}", 429) is BusApiError.ProviderError)
             assertTrue(error("<unknown/>") is BusApiError.ProviderError)
             assertTrue(error("bad json") is BusApiError.ProviderError)
         }

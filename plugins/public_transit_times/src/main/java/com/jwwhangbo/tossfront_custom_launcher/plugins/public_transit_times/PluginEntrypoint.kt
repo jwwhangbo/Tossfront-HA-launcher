@@ -53,7 +53,7 @@ class PluginEntrypoint internal constructor(private val initialKey: String) : La
         id = PLUGIN_ID,
         displayNameRes = R.string.public_transit_times_name,
         descriptionRes = R.string.public_transit_times_description,
-        version = "0.1.1",
+        version = "0.1.2",
         iconEmoji = "🚌",
         defaultEnabled = true,
         order = 10,
