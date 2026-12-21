@@ -41,6 +41,13 @@ internal fun LiveBusArrival.predictions(now: Long): List<BusPrediction> {
     }
 }
 
+internal fun refreshAgeSeconds(elapsedMs: Long): Long = when {
+    elapsedMs < 10_000 -> 0
+    elapsedMs < 30_000 -> 10
+    elapsedMs < 60_000 -> 30
+    else -> elapsedMs / 60_000 * 60
+}
+
 @Composable
 internal fun BusArrivalsSection(
     service: BusArrivalService,
@@ -63,8 +70,11 @@ internal fun BusArrivalsSection(
     val label = when {
         states.any { it.isRefreshing } -> stringResource(R.string.public_transit_times_refreshing)
         oldest == null || states.any { it.lastError != null } -> stringResource(R.string.public_transit_times_refresh)
-        now - oldest < 60_000 -> stringResource(R.string.public_transit_times_updated_seconds, ((now - oldest) / 1000).coerceAtLeast(0))
-        else -> stringResource(R.string.public_transit_times_updated_minutes, (now - oldest) / 60_000)
+        else -> when (val seconds = refreshAgeSeconds(now - oldest)) {
+            0L -> stringResource(R.string.public_transit_times_updated_just_now)
+            10L, 30L -> stringResource(R.string.public_transit_times_updated_seconds, seconds)
+            else -> stringResource(R.string.public_transit_times_updated_minutes, seconds / 60)
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -18,6 +18,11 @@ class BusArrivalsSectionTest {
     private val key = PinnedKey.of(stop, route)
     private fun bus(eta: Int) = ApproachingBus(eta, 2, 12, null, null, null, false, false, null, false)
 
+    @Test fun refreshAgeChangesOnlyAtTenSecondsThirtySecondsAndWholeMinutes() {
+        val elapsed = listOf(-1L, 0L, 9_999L, 10_000L, 29_999L, 30_000L, 59_999L, 60_000L, 119_999L, 120_000L, 299_999L)
+        assertEquals(listOf(0L, 0L, 0L, 10L, 10L, 30L, 30L, 60L, 60L, 120L, 240L), elapsed.map(::refreshAgeSeconds))
+    }
+
     @Test fun badgesMatchProviderBackgroundAndTextPairs() {
         val seoul = TransitRegion.Seoul
         val gg = TransitRegion.Gyeonggi

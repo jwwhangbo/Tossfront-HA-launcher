@@ -73,6 +73,7 @@
     <!-- Home bus arrivals -->
     <string name="public_transit_times_refreshing">조회 중</string>
     <string name="public_transit_times_refresh">새로고침</string>
+    <string name="public_transit_times_updated_just_now">방금 전 업데이트</string>
     <string name="public_transit_times_updated_seconds">%1$d초 전 업데이트</string>
     <string name="public_transit_times_updated_minutes">%1$d분 전 업데이트</string>
     <string name="public_transit_times_stop_number">정류장 %1$s</string>
