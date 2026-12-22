@@ -86,8 +86,9 @@ internal class DefaultBusArrivalService(
         val current = _pinnedRoutes.value.filter { it.key.regionKey == stop.regionKey && it.key.stopId == stop.stopId }
         requestPins.keys.removeAll { it.first == stop }
         requestPins[stop to revision] = current.associate { it.key to (pinGenerations[it.key] ?: 0L) }
+        val startedAt = clock.millis()
         _liveArrivals.value = _liveArrivals.value.toMutableMap().also { map -> current.forEach { pin ->
-            map[pin.key] = (map[pin.key] ?: PinnedArrivalState()).copy(isRefreshing = true)
+            map[pin.key] = (map[pin.key] ?: PinnedArrivalState()).copy(isRefreshing = true, refreshStartedAtEpochMs = startedAt)
         } }
     }
     private fun missingKey(stop: StopKey) {

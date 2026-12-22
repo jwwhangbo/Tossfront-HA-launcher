@@ -104,6 +104,7 @@ data class PinnedArrivalState(
     val latestArrival: LiveBusArrival? = null,
     val lastError: BusApiError? = null,
     val isRefreshing: Boolean = false,
+    val refreshStartedAtEpochMs: Long? = null,
 )
 @Serializable data class ArrivalRecord(val epochMs: Long)
 data class HistoricalArrivalComparison(val oneWeekAgo: List<ArrivalRecord>, val twoWeeksAgo: List<ArrivalRecord>)
