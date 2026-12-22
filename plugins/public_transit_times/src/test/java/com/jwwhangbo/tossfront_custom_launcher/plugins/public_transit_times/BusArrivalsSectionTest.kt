@@ -54,8 +54,7 @@ class BusArrivalsSectionTest {
     @Test fun countdownExpiresWithoutFreezingOrInventingASecondBus() {
         val data = LiveBusArrival(key, RouteServiceStatus.RUNNING, bus(180), bus(660), null, 0)
         assertEquals(listOf(3L, 11L), data.predictions(0).map { it.minutes })
-        assertEquals(1L, data.predictions(120_000).first().minutes)
-        assertEquals(1L, data.predictions(210_000).first().minutes)
+        assertEquals(0L, data.predictions(120_000).first().minutes)
         assertEquals(8L, data.predictions(211_000).single().minutes)
         assertTrue(data.predictions(331_000).isEmpty())
         assertTrue(data.copy(serviceStatus = RouteServiceStatus.SERVICE_ENDED).predictions(0).isEmpty())
@@ -63,7 +62,7 @@ class BusArrivalsSectionTest {
             .predictions(31_000).isEmpty())
     }
 
-    @Test fun ageingSnapshotDoesNotFlashArrivingWhileTheNextPollIsInFlight() {
+    @Test fun countdownHoldsWhileTheNextPollIsInFlight() {
         // Fresh 78s ETA, poll fires at 15s, response lands at 19s with a 75s ETA.
         val a = LiveBusArrival(key, RouteServiceStatus.RUNNING, bus(78), null, null, 0)
         val idle = PinnedArrivalState(latestArrival = a)
@@ -72,16 +71,8 @@ class BusArrivalsSectionTest {
         val shown = listOf(idle.predictions(0), polling.predictions(15_000), polling.predictions(18_999),
             landed.predictions(19_000)).map { it.first().minutes }
         assertEquals(listOf(2L, 2L, 2L, 2L), shown)
-        // Without the in-flight hold the same snapshot would have ticked down to 1분.
-        assertEquals(1L, idle.predictions(18_999).first().minutes)
-    }
-
-    @Test fun arrivingComesOnlyFromTheProviderSnapshot() {
-        val fresh = LiveBusArrival(key, RouteServiceStatus.RUNNING, bus(60), bus(61), null, 0)
-        assertEquals(listOf(0L, 2L), fresh.predictions(0).map { it.minutes })
-        assertEquals(listOf(0L, 1L), fresh.predictions(30_000).map { it.minutes })
-        val atStop = fresh.copy(firstBus = bus(240).copy(isAtStop = true), secondBus = null)
-        assertEquals(0L, atStop.predictions(30_000).single().minutes)
+        // Without the in-flight hold the same snapshot would have ticked down to 곧 도착.
+        assertEquals(0L, idle.predictions(18_999).first().minutes)
     }
 
     @Test fun realAdapterFeedsTheCardAndManualRefreshClearsAnOmittedBus() = runBlocking {

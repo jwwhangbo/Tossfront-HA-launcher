@@ -27,9 +27,6 @@ internal fun List<PinnedBusRoute>.byStop() = groupBy { StopKey(it.key.regionKey,
 internal data class BusPrediction(val bus: ApproachingBus, val minutes: Long)
 
 // Allow a short at-stop indication, then retire the prediction until the next successful snapshot.
-// "Arriving" (0) comes only from the provider's snapshot: the at-stop flag or a fresh ETA of 60s or less.
-// The local countdown never reaches 0 on its own and stops at 1 minute, so an ageing snapshot cannot
-// flash "arriving" while the next poll is in flight and then jump back to "2 minutes".
 internal fun LiveBusArrival.predictions(now: Long): List<BusPrediction> {
     val elapsed = (now - fetchedAtEpochMs).coerceAtLeast(0) / 1000
     if (serviceStatus != RouteServiceStatus.RUNNING || elapsed > 330) return emptyList()
@@ -37,15 +34,15 @@ internal fun LiveBusArrival.predictions(now: Long): List<BusPrediction> {
         val remaining = bus.etaSeconds - elapsed
         when {
             bus.isAtStop && elapsed > 30 -> null
-            remaining < -30 -> null
-            bus.isAtStop || bus.etaSeconds <= 60 -> BusPrediction(bus, 0)
-            else -> BusPrediction(bus, ((remaining + 59) / 60).coerceAtLeast(1))
+            bus.isAtStop || remaining in -30L..60L -> BusPrediction(bus, 0)
+            remaining < 0 -> null
+            else -> BusPrediction(bus, (remaining + 59) / 60)
         }
     }
 }
 
 // While a poll is in flight, hold the countdown where it was when the poll started: a fresh
-// snapshot is moments away, so ticking the old one down would only flicker (e.g. 2분 → 1분 → 2분).
+// snapshot is moments away, so ticking the old one down would only flicker (e.g. 2분 → 곧 도착 → 2분).
 internal fun PinnedArrivalState.predictions(now: Long): List<BusPrediction> {
     val at = if (isRefreshing) refreshStartedAtEpochMs?.coerceAtMost(now) ?: now else now
     return latestArrival?.predictions(at).orEmpty()
