@@ -47,7 +47,7 @@ class GbisProviderTest {
     @Test fun routeLookupUsesGbisCodesBeforeNames() = runTest {
         BusTestFixture(this).use { f ->
             f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
-            val codes = listOf(11, 12, 13, 14, 15, 16, 21, 22, 23, 30, 41, 42, 43, 51, 52, 53, 99)
+            val codes = listOf(11, 12, 13, 14, 15, 16, 17, 21, 22, 23, 30, 41, 42, 43, 51, 52, 53, 99)
             val routes = codes.joinToString { code ->
                 """{"routeId":"$code","routeName":"A","routeTypeCd":"$code","routeTypeName":"간선버스"}"""
             }
@@ -58,7 +58,7 @@ class GbisProviderTest {
             val types = GbisProvider(BusTransport(f.host)).routesAtStop(stop).map { it.routeType }
             assertEquals(listOf(
                 BusRouteType.EXPRESS, BusRouteType.SEATED, BusRouteType.REGULAR,
-                BusRouteType.EXPRESS, BusRouteType.REGULAR, BusRouteType.EXPRESS,
+                BusRouteType.EXPRESS, BusRouteType.REGULAR, BusRouteType.EXPRESS, BusRouteType.EXPRESS,
                 BusRouteType.EXPRESS, BusRouteType.SEATED, BusRouteType.REGULAR, BusRouteType.TOWN,
                 BusRouteType.INTERCITY, BusRouteType.INTERCITY, BusRouteType.INTERCITY,
                 BusRouteType.AIRPORT, BusRouteType.AIRPORT, BusRouteType.AIRPORT, BusRouteType.TRUNK,
@@ -139,6 +139,42 @@ class GbisProviderTest {
             }
             f.server.enqueue(MockResponse().setBody("""{"response":{"msgHeader":{"resultCode":4}}}"""))
             assertTrue(p.arrivalsAtStop(stop).isEmpty())
+        }
+    }
+
+    @Test fun crowdingOnlyRoutesIgnoreZeroPlaceholderSeats() = runTest {
+        BusTestFixture(this).use { f ->
+            f.host.fakeSecrets.putSecret(PluginEntrypoint.KEY_API_KEY, "synthetic")
+            val body = """{"response":{"msgHeader":{"resultCode":0},"msgBody":{"busArrivalList":[
+                {"routeId":"regular","routeTypeCd":13,"predictTimeSec1":120,"remainSeatCnt1":0,"crowded1":1,"predictTimeSec2":480,"remainSeatCnt2":0,"crowded2":3},
+                {"routeId":"town","routeTypeCd":30,"predictTimeSec1":180,"remainSeatCnt1":0,"crowded1":0},
+                {"routeId":"express-full","routeTypeCd":11,"predictTimeSec1":90,"remainSeatCnt1":0,"crowded1":4},
+                {"routeId":"semi-public-full","routeTypeCd":17,"predictTimeSec1":150,"remainSeatCnt1":0,"crowded1":3},
+                {"routeId":"untyped-crowded","predictTimeSec1":200,"remainSeatCnt1":0,"crowded1":2},
+                {"routeId":"regular-seats","routeTypeCd":13,"predictTimeSec1":240,"remainSeatCnt1":8,"crowded1":0}
+            ]}}}"""
+            f.server.enqueue(MockResponse().setBody(body))
+            val stop = BusStop(TransitRegion.Gyeonggi, "001", "02134", "수원역")
+            val rows = GbisProvider(BusTransport(f.host)).arrivalsAtStop(stop).associateBy { it.routeId }
+
+            assertNull(rows.getValue("regular").firstBus!!.remainingSeats)
+            assertEquals(BusCrowding.LOW, rows.getValue("regular").firstBus!!.crowding)
+            assertNull(rows.getValue("regular").secondBus!!.remainingSeats)
+            assertEquals(BusCrowding.CROWDED, rows.getValue("regular").secondBus!!.crowding)
+
+            assertNull(rows.getValue("town").firstBus!!.remainingSeats)
+            assertNull(rows.getValue("town").firstBus!!.crowding)
+
+            assertEquals(0, rows.getValue("express-full").firstBus!!.remainingSeats)
+            assertEquals(BusCrowding.VERY_CROWDED, rows.getValue("express-full").firstBus!!.crowding)
+
+            assertEquals(0, rows.getValue("semi-public-full").firstBus!!.remainingSeats)
+            assertEquals(BusRouteType.EXPRESS, rows.getValue("semi-public-full").routeType)
+
+            assertNull(rows.getValue("untyped-crowded").firstBus!!.remainingSeats)
+            assertEquals(BusCrowding.NORMAL, rows.getValue("untyped-crowded").firstBus!!.crowding)
+
+            assertEquals(8, rows.getValue("regular-seats").firstBus!!.remainingSeats)
         }
     }
 

@@ -131,7 +131,7 @@ For example, the plugin reads an ordered list of pinned routes through DataStore
 | Category | routeType codes 1, 2, 3, 4, 6, 15 map to AIRPORT, TOWN, TRUNK, BRANCH, EXPRESS, NIGHT | Use verified route type labels only | routetp label |
 | ETA in seconds | traTimeN | Positive predictTimeSecN, otherwise predictTimeN × 60 | arrtime |
 | Stops remaining | Numeric count inside the Korean bracketed stop message in arrmsgN when present | locationNoN | arrprevstationcnt |
-| Seats / plate | — / — | Nonnegative remainSeatCntN / plateNoN | — / — |
+| Seats / plate | — / — | Positive remainSeatCntN, plus 0 on seat-reporting routeTypeCd (11, 12, 14, 16, 17, 21, 22) or untyped rows without crowding / plateNoN | — / — |
 | Vehicle ID | vehIdN excluding blank or zero | vehIdN excluding blank or zero | — |
 | Crowding | When rerdie_DivN is 4, reride_NumN values 3 through 6 map in order to LOW, NORMAL, CROWDED, VERY_CROWDED | crowdedN levels 1 through 4 in the same order | — |
 | Low floor / double deck | busTypeN equals 1 / false | lowPlateN equals 1 / equals 2 | vehicletp equals 저상버스 / false |

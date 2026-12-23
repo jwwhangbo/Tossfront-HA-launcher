@@ -20,8 +20,10 @@ internal class GbisProvider(private val transport: BusTransport) : BusProvider {
             BusStop(TransitRegion.Gyeonggi, row.requiredText("stationId"), row.text("mobileNo")?.trim()?.ifBlank { null },
                 row.requiredText("stationName"), row.text("regionName"))
         }
+    private val seatRouteTypes = setOf(11, 12, 14, 16, 17, 21, 22)
+
     private fun routeType(row: JsonObject): BusRouteType? = when (row.number("routeTypeCd")) {
-        11, 14, 16, 21 -> BusRouteType.EXPRESS
+        11, 14, 16, 17, 21 -> BusRouteType.EXPRESS
         12, 22 -> BusRouteType.SEATED
         13, 15, 23 -> BusRouteType.REGULAR
         30 -> BusRouteType.TOWN
@@ -51,12 +53,21 @@ internal class GbisProvider(private val transport: BusTransport) : BusProvider {
         val seconds = rawSeconds?.toIntOrNull()?.takeIf { it > 0 }
             ?: rawMinutes?.toIntOrNull()?.takeIf { it >= 0 }?.times(60)
             ?: throw malformed()
-        val seats = row.number("remainSeatCnt$slot")?.takeIf { it >= 0 }
+        val crowd = crowding(row.number("crowded$slot"), 1)
+        val rawSeats = row.number("remainSeatCnt$slot")
+        val typeCode = row.number("routeTypeCd")
+        // Crowding-only GBIS routes (e.g. regular city buses, type 13) report remainSeatCnt=0 alongside crowded=1..4.
+        val seats = when {
+            rawSeats == null || rawSeats < 0 -> null
+            rawSeats > 0 -> rawSeats
+            typeCode != null -> if (typeCode in seatRouteTypes) 0 else null
+            else -> if (crowd == null) 0 else null
+        }
         val lowPlate = row.number("lowPlate$slot")
         val stopsRemaining = row.number("locationNo$slot")
         // stateCd also describes arrivals at intermediate stops.
         val atPinnedStop = row.number("stateCd$slot") == 1 && stopsRemaining == 0
-        return ApproachingBus(seconds, stopsRemaining, seats, crowding(row.number("crowded$slot"), 1),
+        return ApproachingBus(seconds, stopsRemaining, seats, crowd,
             vehicleId(row.text("vehId$slot")), row.text("plateNo$slot"), lowPlate == 1,
             lowPlate == 2, null, atPinnedStop)
     }

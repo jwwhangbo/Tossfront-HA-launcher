@@ -70,7 +70,7 @@ A single **`data.go.kr` Service Key** stored in `PluginHostContext.secretStore` 
    - `msgBody.busStationList`, `msgBody.busRouteList`, and `msgBody.busArrivalList` can serialize as a **single `JsonObject`** when count is `1` or a **`JsonArray`** when count is `> 1` (or `null`/omitted when `0`); use a polymorphic list serializer for all three.
    - Trim whitespace on `mobileNo` (GBIS occasionally returns leading spaces such as `" 02134"`), mapping blank values to `null`.
    - Prefer `predictTimeSec1` / `predictTimeSec2` when positive; fall back to `predictTime1 * 60` / `predictTime2 * 60`.
-   - Map `remainSeatCnt1` / `remainSeatCnt2`: values `>= 0` map to `Int` (`0` = 0 seats left / full); values `< 0` (e.g. `-1`) or omitted map to `null` (not a seat-reporting bus).
+   - Map `remainSeatCnt1` / `remainSeatCnt2`: positive values map to `Int`; `0` maps to `0` (full) only on seat-reporting `routeTypeCd` values (`11`, `12`, `14`, `16`, `17`, `21`, `22`) or untyped rows without crowding, since crowding-only routes (e.g. `13`, `15`, `23`) send `remainSeatCnt = 0` alongside `crowded = 1..4`; values `< 0` (e.g. `-1`) or omitted map to `null`.
 4. **National TAGO Quirks**:
    - Respect parameter casing split: lowercase `nodeid` on `getSttnThrghRouteList` vs camelCase `nodeId` on `getSttnAcctoArvlPrearngeInfoList`; always pass `numOfRows=100` on route/arrival calls.
    - Handle polymorphic `response.body.items` (`""` or `null` when `totalCount == 0`, `{ "item": { ... } }` when `1`, `{ "item": [ ... ] }` when `> 1`).
